@@ -1,0 +1,70 @@
+import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Physics } from '../engine/Physics.ts';
+import type { ViewMode } from '@ml/shared';
+
+/** Third-person orbit camera with wall collision, plus a first-person mode. */
+export class CameraRig {
+  yaw = Math.PI;
+  pitch = 0.25;
+  distance = 4.2;
+  mode: ViewMode = 'third';
+  private current = new THREE.Vector3();
+  private focus = new THREE.Vector3();
+  private initialized = false;
+
+  constructor(readonly camera: THREE.PerspectiveCamera, private physics: Physics) {}
+
+  /** dx/dy: look delta in pixels. */
+  look(dx: number, dy: number, sensitivity = 0.0025) {
+    this.yaw -= dx * sensitivity;
+    this.pitch += dy * sensitivity * (this.mode === 'first' ? -1 : 1);
+    if (this.mode === 'first') this.pitch = THREE.MathUtils.clamp(this.pitch, -1.35, 1.35);
+    else this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 1.35);
+  }
+
+  zoom(steps: number) {
+    this.distance = THREE.MathUtils.clamp(this.distance * (1 + steps * 0.12), 1.6, 14);
+  }
+
+  toggle() {
+    this.mode = this.mode === 'third' ? 'first' : 'third';
+    this.pitch = this.mode === 'first' ? 0 : 0.25;
+  }
+
+  update(dt: number, target: THREE.Vector3, eyeHeight: number, exclude: RAPIER.Collider) {
+    if (this.mode === 'first') {
+      this.camera.position.set(target.x, target.y + eyeHeight, target.z);
+      // Look direction: forward = (sin yaw, 0, cos yaw), pitch up = positive
+      const cp = Math.cos(this.pitch);
+      this.camera.lookAt(
+        target.x + Math.sin(this.yaw) * cp,
+        target.y + eyeHeight + Math.sin(this.pitch),
+        target.z + Math.cos(this.yaw) * cp,
+      );
+      this.initialized = false;
+      return;
+    }
+
+    const k = this.initialized ? 1 - Math.exp(-dt * 18) : 1;
+    this.focus.lerp(new THREE.Vector3(target.x, target.y + eyeHeight * 0.92, target.z), this.initialized ? 1 - Math.exp(-dt * 25) : 1);
+
+    // Camera sits behind the look direction
+    const cp = Math.cos(this.pitch);
+    const dir = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    // Over-the-shoulder offset to the right
+    const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const origin = this.focus.clone().addScaledVector(right, 0.35);
+    const hit = this.physics.castRay(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, this.distance + 0.3, exclude);
+    const dist = Math.max(0.6, Math.min(this.distance, hit - 0.3));
+    const desired = origin.clone().addScaledVector(dir, dist);
+    // Snap in quickly when blocked, ease out when free
+    if (dist < this.current.distanceTo(origin)) this.current.copy(desired);
+    else this.current.lerp(desired, k);
+    if (!this.initialized) this.current.copy(desired);
+    this.initialized = true;
+
+    this.camera.position.copy(this.current);
+    this.camera.lookAt(origin.x - dir.x, origin.y - dir.y * 0.4, origin.z - dir.z);
+  }
+}

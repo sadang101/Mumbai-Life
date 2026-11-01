@@ -1,0 +1,40 @@
+{
+  "origin": {
+    "lat": 19.0178,
+    "lon": 72.8429,
+    "name": "Dadar station"
+  },
+  "chunkSize": 250,
+  "areas": [
+    {
+      "id": "central",
+      "name": "Dadar / Lower Parel / Worli / Mahim",
+      "bbox": {
+        "south": 18.99,
+        "west": 72.805,
+        "north": 19.045,
+        "east": 72.865
+      }
+    },
+    {
+      "id": "south",
+      "name": "Colaba / Churchgate / CSMT / Marine Drive / Byculla",
+      "bbox": {
+        "south": 18.89,
+        "west": 72.805,
+        "north": 18.99,
+        "east": 72.865
+      }
+    },
+    {
+      "id": "north",
+      "name": "Bandra / Khar / Kalanagar",
+      "bbox": {
+        "south": 19.045,
+        "west": 72.805,
+        "north": 19.075,
+        "east": 72.865
+      }
+    }
+  ]
+}

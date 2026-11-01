@@ -1,0 +1,800 @@
+{
+ "avatars": {
+  "anna": {
+   "file": "avatars/anna/anna.glb",
+   "dir": "avatars/anna/",
+   "gender": "female",
+   "role": "player",
+   "height": 1.735,
+   "verts": 5274,
+   "materials": {
+    "f008_body": {
+     "map": "f008_body.jpg",
+     "normalMap": "f008_body_n.jpg"
+    },
+    "f008_head": {
+     "map": "f008_head.jpg",
+     "normalMap": "f008_head_n.jpg"
+    },
+    "f008_opacity": {
+     "map": "f008_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "sarang": {
+   "file": "avatars/sarang/sarang.glb",
+   "dir": "avatars/sarang/",
+   "gender": "male",
+   "role": "player",
+   "height": 1.812,
+   "verts": 4341,
+   "materials": {
+    "m022_body": {
+     "map": "m022_body.jpg",
+     "normalMap": "m022_body_n.jpg"
+    },
+    "m022_head": {
+     "map": "m022_head.jpg",
+     "normalMap": "m022_head_n.jpg"
+    }
+   }
+  },
+  "m_casual1": {
+   "file": "avatars/m_casual1/m_casual1.glb",
+   "dir": "avatars/m_casual1/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.823,
+   "verts": 4687,
+   "materials": {
+    "m002_body": {
+     "map": "m002_body.jpg"
+    },
+    "m002_head": {
+     "map": "m002_head.jpg"
+    },
+    "m002_opacity": {
+     "map": "m002_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_casual2": {
+   "file": "avatars/m_casual2/m_casual2.glb",
+   "dir": "avatars/m_casual2/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.822,
+   "verts": 4433,
+   "materials": {
+    "m003_body": {
+     "map": "m003_body.jpg"
+    },
+    "m003_head": {
+     "map": "m003_head.jpg"
+    },
+    "m003_opacity": {
+     "map": "m003_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_casual3": {
+   "file": "avatars/m_casual3/m_casual3.glb",
+   "dir": "avatars/m_casual3/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.82,
+   "verts": 4633,
+   "materials": {
+    "m013_body": {
+     "map": "m013_body.jpg"
+    },
+    "m013_head": {
+     "map": "m013_head.jpg"
+    },
+    "m013_opacity": {
+     "map": "m013_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_casual4": {
+   "file": "avatars/m_casual4/m_casual4.glb",
+   "dir": "avatars/m_casual4/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.821,
+   "verts": 4479,
+   "materials": {
+    "m017_body": {
+     "map": "m017_body.jpg"
+    },
+    "m017_head": {
+     "map": "m017_head.jpg"
+    },
+    "m017_opacity": {
+     "map": "m017_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_kurta": {
+   "file": "avatars/m_kurta/m_kurta.glb",
+   "dir": "avatars/m_kurta/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.818,
+   "verts": 4517,
+   "materials": {
+    "m204_body": {
+     "map": "m204_body.jpg"
+    },
+    "m204_head": {
+     "map": "m204_head.jpg"
+    }
+   }
+  },
+  "m_hoodie": {
+   "file": "avatars/m_hoodie/m_hoodie.glb",
+   "dir": "avatars/m_hoodie/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.805,
+   "verts": 4250,
+   "materials": {
+    "m027_body": {
+     "map": "m027_body.jpg"
+    },
+    "m027_head": {
+     "map": "m027_head.jpg"
+    }
+   }
+  },
+  "m_shirt": {
+   "file": "avatars/m_shirt/m_shirt.glb",
+   "dir": "avatars/m_shirt/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.795,
+   "verts": 4090,
+   "materials": {
+    "m012_body": {
+     "map": "m012_body.jpg"
+    },
+    "m012_head": {
+     "map": "m012_head.jpg"
+    }
+   }
+  },
+  "m_office1": {
+   "file": "avatars/m_office1/m_office1.glb",
+   "dir": "avatars/m_office1/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.806,
+   "verts": 4609,
+   "materials": {
+    "m005_body": {
+     "map": "m005_body.jpg"
+    },
+    "m005_head": {
+     "map": "m005_head.jpg"
+    },
+    "m005_opacity": {
+     "map": "m005_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_office2": {
+   "file": "avatars/m_office2/m_office2.glb",
+   "dir": "avatars/m_office2/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.809,
+   "verts": 4150,
+   "materials": {
+    "m025_body": {
+     "map": "m025_body.jpg"
+    },
+    "m025_head": {
+     "map": "m025_head.jpg"
+    }
+   }
+  },
+  "m_worker": {
+   "file": "avatars/m_worker/m_worker.glb",
+   "dir": "avatars/m_worker/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.841,
+   "verts": 5042,
+   "materials": {
+    "m101_body": {
+     "map": "m101_body.jpg"
+    },
+    "m101_head": {
+     "map": "m101_head.jpg"
+    },
+    "m101_helmet": {
+     "map": "m101_helmet.jpg"
+    }
+   }
+  },
+  "m_delivery": {
+   "file": "avatars/m_delivery/m_delivery.glb",
+   "dir": "avatars/m_delivery/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.815,
+   "verts": 4158,
+   "materials": {
+    "m112_body": {
+     "map": "m112_body.jpg"
+    },
+    "m112_head": {
+     "map": "m112_head.jpg"
+    }
+   }
+  },
+  "m_doctor": {
+   "file": "avatars/m_doctor/m_doctor.glb",
+   "dir": "avatars/m_doctor/",
+   "gender": "male",
+   "role": "crowd",
+   "height": 1.806,
+   "verts": 4764,
+   "materials": {
+    "m152_body": {
+     "map": "m152_body.jpg"
+    },
+    "m152_head": {
+     "map": "m152_head.jpg"
+    },
+    "m152_opacity": {
+     "map": "m152_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "m_police": {
+   "file": "avatars/m_police/m_police.glb",
+   "dir": "avatars/m_police/",
+   "gender": "male",
+   "role": "police",
+   "height": 1.808,
+   "verts": 5695,
+   "materials": {
+    "m220_body": {
+     "map": "m220_body.jpg"
+    },
+    "m220_head": {
+     "map": "m220_head.jpg"
+    },
+    "m220_equipment": {
+     "map": "m220_equipment.jpg"
+    },
+    "m220_pistol": {
+     "map": "m220_pistol.jpg"
+    }
+   }
+  },
+  "f_casual1": {
+   "file": "avatars/f_casual1/f_casual1.glb",
+   "dir": "avatars/f_casual1/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.739,
+   "verts": 6111,
+   "materials": {
+    "f003_body": {
+     "map": "f003_body.jpg"
+    },
+    "f003_head": {
+     "map": "f003_head.jpg"
+    },
+    "f003_opacity": {
+     "map": "f003_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_casual2": {
+   "file": "avatars/f_casual2/f_casual2.glb",
+   "dir": "avatars/f_casual2/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.736,
+   "verts": 5571,
+   "materials": {
+    "f005_body": {
+     "map": "f005_body.jpg"
+    },
+    "f005_head": {
+     "map": "f005_head.jpg"
+    },
+    "f005_opacity": {
+     "map": "f005_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_salwar": {
+   "file": "avatars/f_salwar/f_salwar.glb",
+   "dir": "avatars/f_salwar/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.735,
+   "verts": 4372,
+   "materials": {
+    "f202_body": {
+     "map": "f202_body.jpg"
+    },
+    "f202_head": {
+     "map": "f202_head.jpg"
+    },
+    "f202_opacity": {
+     "map": "f202_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_casual3": {
+   "file": "avatars/f_casual3/f_casual3.glb",
+   "dir": "avatars/f_casual3/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.722,
+   "verts": 5233,
+   "materials": {
+    "f007_body": {
+     "map": "f007_body.jpg"
+    },
+    "f007_head": {
+     "map": "f007_head.jpg"
+    },
+    "f007_opacity": {
+     "map": "f007_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_dress": {
+   "file": "avatars/f_dress/f_dress.glb",
+   "dir": "avatars/f_dress/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.736,
+   "verts": 6179,
+   "materials": {
+    "f011_body": {
+     "map": "f011_body.jpg"
+    },
+    "f011_head": {
+     "map": "f011_head.jpg"
+    },
+    "f011_opacity": {
+     "map": "f011_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_student": {
+   "file": "avatars/f_student/f_student.glb",
+   "dir": "avatars/f_student/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.726,
+   "verts": 5490,
+   "materials": {
+    "f012_body": {
+     "map": "f012_body.jpg"
+    },
+    "f012_head": {
+     "map": "f012_head.jpg"
+    },
+    "f012_opacity": {
+     "map": "f012_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_cardigan": {
+   "file": "avatars/f_cardigan/f_cardigan.glb",
+   "dir": "avatars/f_cardigan/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.739,
+   "verts": 5671,
+   "materials": {
+    "f017_body": {
+     "map": "f017_body.jpg"
+    },
+    "f017_head": {
+     "map": "f017_head.jpg"
+    },
+    "f017_opacity": {
+     "map": "f017_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_office1": {
+   "file": "avatars/f_office1/f_office1.glb",
+   "dir": "avatars/f_office1/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.74,
+   "verts": 5998,
+   "materials": {
+    "f014_body": {
+     "map": "f014_body.jpg"
+    },
+    "f014_head": {
+     "map": "f014_head.jpg"
+    },
+    "f014_opacity": {
+     "map": "f014_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_office2": {
+   "file": "avatars/f_office2/f_office2.glb",
+   "dir": "avatars/f_office2/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.73,
+   "verts": 5180,
+   "materials": {
+    "f020_body": {
+     "map": "f020_body.jpg"
+    },
+    "f020_head": {
+     "map": "f020_head.jpg"
+    },
+    "f020_opacity": {
+     "map": "f020_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_nurse": {
+   "file": "avatars/f_nurse/f_nurse.glb",
+   "dir": "avatars/f_nurse/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.736,
+   "verts": 5274,
+   "materials": {
+    "f152_body": {
+     "map": "f152_body.jpg"
+    },
+    "f152_head": {
+     "map": "f152_head.jpg"
+    },
+    "f152_opacity": {
+     "map": "f152_opacity.png",
+     "alpha": true
+    }
+   }
+  },
+  "f_chef": {
+   "file": "avatars/f_chef/f_chef.glb",
+   "dir": "avatars/f_chef/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.733,
+   "verts": 4885,
+   "materials": {
+    "f110_body": {
+     "map": "f110_body.jpg"
+    },
+    "f110_A_head": {}
+   }
+  },
+  "chotu": {
+   "file": "avatars/chotu/chotu.glb",
+   "dir": "avatars/chotu/",
+   "gender": "male",
+   "role": "npc",
+   "height": 1.425,
+   "verts": 4463,
+   "materials": {
+    "cm012_body": {
+     "map": "cm012_body.jpg"
+    },
+    "cm012_head": {
+     "map": "cm012_head.jpg"
+    }
+   }
+  },
+  "kid_girl": {
+   "file": "avatars/kid_girl/kid_girl.glb",
+   "dir": "avatars/kid_girl/",
+   "gender": "female",
+   "role": "crowd",
+   "height": 1.431,
+   "verts": 4224,
+   "materials": {
+    "cf001_body": {
+     "map": "cf001_body.jpg"
+    },
+    "cf001_head": {
+     "map": "cf001_head.jpg"
+    }
+   }
+  }
+ },
+ "animals": {
+  "dog_beagle": {
+   "file": "animals/dog_beagle/dog_beagle.glb",
+   "dir": "animals/dog_beagle/",
+   "height": 0.609,
+   "verts": 1744,
+   "materials": {
+    "beagle": {
+     "map": "beagle.jpg"
+    }
+   }
+  },
+  "dog_shepherd": {
+   "file": "animals/dog_shepherd/dog_shepherd.glb",
+   "dir": "animals/dog_shepherd/",
+   "height": 0.875,
+   "verts": 1319,
+   "materials": {
+    "shepherd_dog": {
+     "map": "shepherd_dog.jpg"
+    }
+   }
+  },
+  "cow": {
+   "file": "animals/cow/cow.glb",
+   "dir": "animals/cow/",
+   "height": 1.458,
+   "verts": 1531,
+   "materials": {
+    "cow_brown": {
+     "map": "cow_brown.jpg"
+    }
+   }
+  },
+  "sparrow": {
+   "file": "animals/sparrow/sparrow.glb",
+   "dir": "animals/sparrow/",
+   "height": 0.137,
+   "verts": 848,
+   "materials": {
+    "sparrow": {
+     "map": "sparrow.jpg"
+    }
+   }
+  }
+ },
+ "anims": {
+  "m": {
+   "header": "anims/m.json",
+   "data": "anims/m.bin",
+   "clips": {
+    "idle": {
+     "duration": 11.6667,
+     "speed": 0
+    },
+    "idle2": {
+     "duration": 15.5,
+     "speed": 0
+    },
+    "walk": {
+     "duration": 1.2,
+     "speed": 1.012
+    },
+    "walk_slow": {
+     "duration": 1.5667,
+     "speed": 0.693
+    },
+    "walk_fast": {
+     "duration": 1.0667,
+     "speed": 1.495
+    },
+    "run": {
+     "duration": 0.7667,
+     "speed": 3.075
+    },
+    "sprint": {
+     "duration": 0.6,
+     "speed": 5.839
+    },
+    "walk_drunk": {
+     "duration": 2.5,
+     "speed": 0.816
+    },
+    "sit": {
+     "duration": 36.1,
+     "speed": 0
+    },
+    "sit_table": {
+     "duration": 45.7,
+     "speed": 0
+    },
+    "phone_talk": {
+     "duration": 31.9,
+     "speed": 0
+    },
+    "phone_text": {
+     "duration": 34.4667,
+     "speed": 0
+    },
+    "talk": {
+     "duration": 35.5667,
+     "speed": 0
+    },
+    "talk_angry": {
+     "duration": 39.2667,
+     "speed": 0
+    },
+    "listen": {
+     "duration": 32.5333,
+     "speed": 0
+    },
+    "laugh": {
+     "duration": 16.5667,
+     "speed": 0
+    },
+    "drink": {
+     "duration": 35,
+     "speed": 0
+    },
+    "wave": {
+     "duration": 2.8333,
+     "speed": 0
+    },
+    "cheer": {
+     "duration": 24.6333,
+     "speed": 0
+    },
+    "dance": {
+     "duration": 29.4667,
+     "speed": 0
+    },
+    "crouch": {
+     "duration": 6.8667,
+     "speed": 0
+    },
+    "look_around": {
+     "duration": 4.6333,
+     "speed": 0
+    },
+    "waiting": {
+     "duration": 47,
+     "speed": 0
+    },
+    "work": {
+     "duration": 11.3,
+     "speed": 0
+    },
+    "knock": {
+     "duration": 8,
+     "speed": 0
+    },
+    "shrug": {
+     "duration": 1.8333,
+     "speed": 0
+    }
+   }
+  },
+  "f": {
+   "header": "anims/f.json",
+   "data": "anims/f.bin",
+   "clips": {
+    "idle": {
+     "duration": 15.5333,
+     "speed": 0
+    },
+    "idle2": {
+     "duration": 11.2333,
+     "speed": 0
+    },
+    "walk": {
+     "duration": 1.2,
+     "speed": 1.214
+    },
+    "walk_slow": {
+     "duration": 1.4,
+     "speed": 0.926
+    },
+    "walk_fast": {
+     "duration": 1.0333,
+     "speed": 1.53
+    },
+    "run": {
+     "duration": 0.8333,
+     "speed": 3.157
+    },
+    "sprint": {
+     "duration": 0.7,
+     "speed": 5.379
+    },
+    "walk_drunk": {
+     "duration": 1.3,
+     "speed": 0.904
+    },
+    "sit": {
+     "duration": 33.2333,
+     "speed": 0
+    },
+    "sit_table": {
+     "duration": 26.2333,
+     "speed": 0
+    },
+    "phone_talk": {
+     "duration": 20.5333,
+     "speed": 0
+    },
+    "phone_text": {
+     "duration": 20.5333,
+     "speed": 0
+    },
+    "talk": {
+     "duration": 27.3333,
+     "speed": 0
+    },
+    "talk_angry": {
+     "duration": 32.7667,
+     "speed": 0
+    },
+    "listen": {
+     "duration": 21.4333,
+     "speed": 0
+    },
+    "laugh": {
+     "duration": 10.3333,
+     "speed": 0
+    },
+    "drink": {
+     "duration": 11.9,
+     "speed": 0
+    },
+    "wave": {
+     "duration": 5.5333,
+     "speed": 0
+    },
+    "cheer": {
+     "duration": 15.3,
+     "speed": 0
+    },
+    "dance": {
+     "duration": 23.5667,
+     "speed": 0
+    },
+    "crouch": {
+     "duration": 9.9333,
+     "speed": 0
+    },
+    "look_around": {
+     "duration": 4.4667,
+     "speed": 0
+    },
+    "waiting": {
+     "duration": 47.5,
+     "speed": 0
+    },
+    "work": {
+     "duration": 28.3,
+     "speed": 0
+    },
+    "knock": {
+     "duration": 3.1667,
+     "speed": 0
+    },
+    "shrug": {
+     "duration": 1.8333,
+     "speed": 0
+    }
+   }
+  }
+ },
+ "license": "Microsoft Rocketbox avatars and animations, MIT License"
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+server/data/
+server/config/accounts.json
+tools/osm/raw/
+*.log
+tools/models/raw/

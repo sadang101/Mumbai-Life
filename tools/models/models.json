@@ -1,0 +1,323 @@
+{
+  "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/",
+  "license": "Microsoft Rocketbox avatars and animations, MIT License",
+  "avatars": {
+    "sarang": {
+      "path": "Assets/Avatars/Adults/Male_Adult_17",
+      "gender": "male",
+      "role": "player",
+      "skin": 0.15,
+      "hair": 0.9
+    },
+    "anna": {
+      "path": "Assets/Avatars/Adults/Female_Adult_08",
+      "gender": "female",
+      "role": "player",
+      "skin": 0.5,
+      "hair": 0.8
+    },
+    "m_casual1": {
+      "path": "Assets/Avatars/Adults/Male_Adult_01",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_casual2": {
+      "path": "Assets/Avatars/Adults/Male_Adult_02",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_casual3": {
+      "path": "Assets/Avatars/Adults/Male_Adult_07",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.9
+    },
+    "m_casual4": {
+      "path": "Assets/Avatars/Adults/Male_Adult_09",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.5,
+      "hair": 0.9
+    },
+    "m_kurta": {
+      "path": "Assets/Avatars/Adults/Male_Adult_15",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.2,
+      "hair": 0.5
+    },
+    "m_hoodie": {
+      "path": "Assets/Avatars/Adults/Male_Adult_20",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_shirt": {
+      "path": "Assets/Avatars/Adults/Male_Adult_14",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_office1": {
+      "path": "Assets/Avatars/Professions/Business_Male_01",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_office2": {
+      "path": "Assets/Avatars/Professions/Business_Male_06",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_worker": {
+      "path": "Assets/Avatars/Professions/Construction_Male_02",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_delivery": {
+      "path": "Assets/Avatars/Professions/Delivery_Male_01",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.9
+    },
+    "m_doctor": {
+      "path": "Assets/Avatars/Professions/Medical_Male_01",
+      "gender": "male",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.9
+    },
+    "m_police": {
+      "path": "Assets/Avatars/Professions/Police_Male_01",
+      "gender": "male",
+      "role": "police",
+      "skin": 0.35,
+      "hair": 0.5,
+      "khaki": true
+    },
+    "f_casual1": {
+      "path": "Assets/Avatars/Adults/Female_Adult_03",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.6,
+      "hair": 0.6
+    },
+    "f_casual2": {
+      "path": "Assets/Avatars/Adults/Female_Adult_05",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.7
+    },
+    "f_salwar": {
+      "path": "Assets/Avatars/Adults/Female_Adult_06",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.6,
+      "hair": 0.7
+    },
+    "f_casual3": {
+      "path": "Assets/Avatars/Adults/Female_Adult_07",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.8
+    },
+    "f_dress": {
+      "path": "Assets/Avatars/Adults/Female_Adult_11",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.55,
+      "hair": 0.7
+    },
+    "f_student": {
+      "path": "Assets/Avatars/Adults/Female_Adult_12",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.8
+    },
+    "f_cardigan": {
+      "path": "Assets/Avatars/Adults/Female_Adult_14",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.8
+    },
+    "f_office1": {
+      "path": "Assets/Avatars/Professions/Business_Female_01",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.1,
+      "hair": 0.5
+    },
+    "f_office2": {
+      "path": "Assets/Avatars/Professions/Business_Female_04",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.8
+    },
+    "f_nurse": {
+      "path": "Assets/Avatars/Professions/Medical_Female_01",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.5,
+      "hair": 0.7
+    },
+    "f_chef": {
+      "path": "Assets/Avatars/Professions/Chef_Female_01",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.7,
+      "hair": 0.8
+    },
+    "chotu": {
+      "path": "Assets/Avatars/Children/Male_Child_02",
+      "gender": "male",
+      "role": "npc",
+      "skin": 0.25,
+      "hair": 0.6
+    },
+    "kid_girl": {
+      "path": "Assets/Avatars/Children/Female_Child_01",
+      "gender": "female",
+      "role": "crowd",
+      "skin": 0.75,
+      "hair": 0.85
+    }
+  },
+  "animals": {
+    "dog_beagle": {
+      "path": "Assets/Animals/Dog_Beagle_01"
+    },
+    "dog_shepherd": {
+      "path": "Assets/Animals/Dog_GermanShepard_01"
+    },
+    "cow": {
+      "path": "Assets/Animals/Cow_Brown_01"
+    },
+    "sparrow": {
+      "path": "Assets/Animals/Bird_Sparrow_01"
+    }
+  },
+  "animations": {
+    "idle": {
+      "m": "static/m_idle_neutral_01",
+      "f": "static/f_idle_neutral_01"
+    },
+    "idle2": {
+      "m": "static/m_idle_neutral_02",
+      "f": "static/f_idle_neutral_02"
+    },
+    "walk": {
+      "m": "xy/m_walk_neutral_01",
+      "f": "xy/f_walk_neutral_01"
+    },
+    "walk_slow": {
+      "m": "xy/m_walk_stroll_01",
+      "f": "xy/f_walk_stroll_01"
+    },
+    "walk_fast": {
+      "m": "xy/m_walk_fast_01",
+      "f": "xy/f_walk_fast_01"
+    },
+    "run": {
+      "m": "xy/m_run_neutral",
+      "f": "xy/f_run_neutral"
+    },
+    "sprint": {
+      "m": "xy/m_run_fast_01",
+      "f": "xy/f_run_fast_01"
+    },
+    "walk_drunk": {
+      "m": "xy/m_walk_drunk",
+      "f": "xy/f_walk_drunk"
+    },
+    "sit": {
+      "m": "static/m_sit_chair_idle_neutral_01",
+      "f": "static/f_sit_chair_idle_neutral_01"
+    },
+    "sit_table": {
+      "m": "static/m_sit_table_idle_neutral_01",
+      "f": "static/f_sit_table_idle_neutral_01"
+    },
+    "phone_talk": {
+      "m": "static/m_cell_phone_talk_01",
+      "f": "static/f_cell_phone_textmessage"
+    },
+    "phone_text": {
+      "m": "static/m_cell_phone_textmessage",
+      "f": "static/f_cell_phone_textmessage"
+    },
+    "talk": {
+      "m": "static/m_gestic_talk_neutral_01",
+      "f": "static/f_gestic_talk_neutral_01"
+    },
+    "talk_angry": {
+      "m": "xyz/m_gestic_talk_angry_01",
+      "f": "static/f_gestic_talk_angry_01"
+    },
+    "listen": {
+      "m": "static/m_gestic_listen_neutral_01",
+      "f": "static/f_gestic_listen_neutral_01"
+    },
+    "laugh": {
+      "m": "static/m_gestic_laugh_loud",
+      "f": "static/f_gestic_laugh_loud"
+    },
+    "drink": {
+      "m": "static/m_drink_drinking",
+      "f": "static/f_drink_drinking"
+    },
+    "wave": {
+      "m": "static/m_wave_01",
+      "f": "static/f_wave_01"
+    },
+    "cheer": {
+      "m": "static/m_cheer_01",
+      "f": "static/f_cheer_01"
+    },
+    "dance": {
+      "m": "static/m_dancing_cool",
+      "f": "static/f_dancing_cool"
+    },
+    "crouch": {
+      "m": "static/m_crouch_idle",
+      "f": "static/f_crouch_idle"
+    },
+    "look_around": {
+      "m": "static/m_idle_look_around_01",
+      "f": "static/f_idle_look_around_01"
+    },
+    "waiting": {
+      "m": "static/m_idle_waiting_01",
+      "f": "static/f_idle_waiting_01"
+    },
+    "work": {
+      "m": "static/m_work_table",
+      "f": "static/f_work_table"
+    },
+    "knock": {
+      "m": "static/m_knock_door",
+      "f": "static/f_knock_door"
+    },
+    "shrug": {
+      "m": "static/m_gestic_shrug_01",
+      "f": "static/f_gestic_shrug_01"
+    }
+  }
+}

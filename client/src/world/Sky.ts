@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+import { Sky as SkyShader } from 'three/examples/jsm/objects/Sky.js';
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * Day/night cycle for Mumbai (19°N): sunrise ~06:15, sunset ~18:45, sun arcs through the southern sky.
+ */
+export class DayNight {
+  readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  readonly hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b5a45, 1);
+  readonly sky = new SkyShader();
+  readonly stars: THREE.Points;
+  readonly sunDir = new THREE.Vector3();
+  /** 0 = full day, 1 = full night. */
+  night = 0;
+
+  private fog: THREE.FogExp2;
+  private dayFog = new THREE.Color(0xc9d3d6);
+  private duskFog = new THREE.Color(0xd09a7a);
+  private nightFog = new THREE.Color(0x0b1220);
+
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadowSize: number) {
+    this.sky.scale.setScalar(4500);
+    const u = this.sky.material.uniforms;
+    u.turbidity.value = 6; // Mumbai haze
+    u.rayleigh.value = 1.6;
+    u.mieCoefficient.value = 0.008;
+    u.mieDirectionalG.value = 0.85;
+    scene.add(this.sky);
+
+    this.sun.castShadow = shadowSize > 0;
+    if (shadowSize > 0) {
+      this.sun.shadow.mapSize.set(shadowSize, shadowSize);
+      const cam = this.sun.shadow.camera;
+      cam.left = cam.bottom = -90;
+      cam.right = cam.top = 90;
+      cam.near = 10;
+      cam.far = 600;
+      this.sun.shadow.bias = -0.0004;
+      this.sun.shadow.normalBias = 0.6;
+    }
+    scene.add(this.sun, this.sun.target, this.hemi);
+
+    this.fog = new THREE.FogExp2(this.dayFog.getHex(), 0.0016);
+    scene.fog = this.fog;
+
+    // Stars: a sphere of points that fades in at night.
+    const n = 1500;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const v = new THREE.Vector3().randomDirection();
+      v.y = Math.abs(v.y) + 0.05;
+      v.normalize().multiplyScalar(4000);
+      pos.set([v.x, v.y, v.z], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.stars = new THREE.Points(
+      g,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }),
+    );
+    scene.add(this.stars);
+  }
+
+  /** dayFraction: 0..1 through the day. focus: where the shadow camera should centre. */
+  update(dayFraction: number, focus: THREE.Vector3) {
+    // Solar hour angle with noon at 12:30 local (Mumbai is west of IST's meridian).
+    const hourAngle = (dayFraction - 12.5 / 24) * Math.PI * 2;
+    const decl = 0; // equinox-ish; seasons can come with the weather system
+    const lat = (19 * Math.PI) / 180;
+    // Local east/up/north components of the sun direction; scene axes are x = east, z = south.
+    const up = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(hourAngle);
+    const east = -Math.cos(decl) * Math.sin(hourAngle);
+    const north = Math.cos(lat) * Math.sin(decl) - Math.sin(lat) * Math.cos(decl) * Math.cos(hourAngle);
+    this.sunDir.set(east, up, -north).normalize();
+
+    const e = this.sunDir.y;
+    const day = smooth(-0.08, 0.12, e);
+    const dusk = smooth(-0.1, 0.02, e) * (1 - smooth(0.02, 0.25, e));
+    this.night = 1 - smooth(-0.15, 0.02, e);
+
+    this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
+    // At night the "sun" light becomes the moon: opposite side, cool and dim.
+    const lightDir = e > -0.05 ? this.sunDir : this.sunDir.clone().negate().setY(Math.max(0.35, -e));
+    this.sun.position.copy(focus).addScaledVector(lightDir, 300);
+    this.sun.target.position.copy(focus);
+    this.sun.color.setRGB(1, 0.75 + 0.25 * smooth(0, 0.35, e), 0.55 + 0.45 * smooth(0, 0.4, e));
+    if (e <= -0.05) this.sun.color.setRGB(0.55, 0.65, 0.95);
+    this.sun.intensity = e > -0.05 ? 3.2 * day : 0.25 * this.night;
+
+    // At night the sky light becomes the city's orange sodium-lamp glow
+    this.hemi.intensity = 0.75 + 1.25 * day;
+    const n = this.night;
+    this.hemi.color.setRGB(0.55 + 0.2 * day + 0.25 * n, 0.62 + 0.22 * day + 0.02 * n, 0.85 + 0.1 * day - 0.35 * n);
+    this.hemi.groundColor.setRGB(0.25 + 0.17 * day + 0.25 * n, 0.22 + 0.13 * day + 0.1 * n, 0.2 + 0.07 * day);
+
+    this.fog.color.copy(this.nightFog).lerp(this.dayFog, day).lerp(this.duskFog, dusk * 0.6);
+    this.renderer.toneMappingExposure = 0.3 + 0.25 * day;
+    (this.stars.material as THREE.PointsMaterial).opacity = this.night * 0.9;
+    this.sky.position.copy(focus);
+    this.stars.position.copy(focus);
+    this.sky.visible = this.night < 0.98;
+    this.scene.background = this.sky.visible ? null : this.nightFog;
+  }
+}

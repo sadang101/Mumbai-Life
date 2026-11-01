@@ -1,0 +1,147 @@
+import { NPC_BY_ID, SPEAKER_NAMES, fillText, type Choice, type DialogueDef, type FlagValue, type Line } from '@ml/shared';
+
+export interface DialogueResult {
+  choices: Record<string, FlagValue>;
+  money: number;
+}
+
+export interface DialogueContext {
+  me: string;
+  meName: string;
+  partnerName: string;
+  /** Cash + bank, to grey out choices the player can't afford. */
+  funds: () => number;
+  /** Called when a line starts, so the game can animate and frame the speaker. */
+  onLine?: (line: Line) => void;
+}
+
+/**
+ * Cinematic conversation box: letterbox bars, speaker name, typewriter text and choices.
+ * Phone calls use the same flow with a call-screen header.
+ */
+export class DialogueUI {
+  private root: HTMLElement;
+  private nameEl: HTMLElement;
+  private textEl: HTMLElement;
+  private choicesEl: HTMLElement;
+  private hintEl: HTMLElement;
+  private callEl: HTMLElement;
+  private typing = 0;
+  private advance: (() => void) | null = null;
+  open = false;
+
+  constructor(ui: HTMLElement) {
+    this.root = document.createElement('div');
+    this.root.className = 'dialogue';
+    this.root.innerHTML = `
+      <div class="bar top"></div><div class="bar bottom"></div>
+      <div class="call"><div class="avatar">📞</div><div><b class="caller"></b><small>Call in progress</small></div></div>
+      <div class="box"><div class="name"></div><div class="text"></div><div class="choices"></div><div class="hint">Click or press Space to continue</div></div>`;
+    ui.appendChild(this.root);
+    this.nameEl = this.root.querySelector('.name')!;
+    this.textEl = this.root.querySelector('.text')!;
+    this.choicesEl = this.root.querySelector('.choices')!;
+    this.hintEl = this.root.querySelector('.hint')!;
+    this.callEl = this.root.querySelector('.call')!;
+    this.root.querySelector('.box')!.addEventListener('click', () => this.advance?.());
+    window.addEventListener('keydown', (e) => {
+      if (!this.open) return;
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.advance?.();
+      }
+      const n = Number(e.key);
+      if (n >= 1 && n <= 4) (this.choicesEl.children[n - 1] as HTMLButtonElement | undefined)?.click();
+    }, true);
+  }
+
+  private speakerName(s: string, ctx: DialogueContext) {
+    if (s === 'me') return ctx.meName;
+    if (s === 'partner') return ctx.partnerName;
+    return NPC_BY_ID[s]?.name ?? SPEAKER_NAMES[s] ?? s;
+  }
+
+  /** Plays a dialogue to the end and resolves with the flags/money from the choices made. */
+  play(d: DialogueDef, ctx: DialogueContext): Promise<DialogueResult> {
+    const result: DialogueResult = { choices: {}, money: 0 };
+    const lines = d.lines;
+    this.open = true;
+    this.root.classList.add('open');
+    this.root.classList.toggle('phone', !!d.phone);
+    if (d.phone) {
+      const caller = lines.find((l) => l.s !== 'me' && l.s !== 'narrator');
+      this.callEl.querySelector('.caller')!.textContent = caller ? this.speakerName(caller.s, ctx) : 'Unknown';
+    }
+
+    return new Promise((resolve) => {
+      const finish = () => {
+        this.open = false;
+        this.root.classList.remove('open');
+        this.advance = null;
+        resolve(result);
+      };
+      const show = (i: number) => {
+        // Skip lines meant only for the other player
+        while (i < lines.length && lines[i].only && lines[i].only !== ctx.me) i++;
+        if (i >= lines.length) return finish();
+        const line = lines[i];
+        ctx.onLine?.(line);
+        const name = this.speakerName(line.s, ctx);
+        this.nameEl.textContent = name;
+        this.nameEl.className = `name ${line.s === 'me' ? 'me' : line.s === 'narrator' ? 'narrator' : ''}`;
+        const text = fillText(line.t, ctx.meName, ctx.partnerName);
+        this.choicesEl.innerHTML = '';
+        this.typeText(text);
+        const next = () => {
+          if (line.end) return finish();
+          show(line.next ?? i + 1);
+        };
+        if (line.choices) {
+          this.hintEl.style.display = 'none';
+          this.advance = () => this.skipTyping();
+          line.choices.forEach((c: Choice, k) => {
+            const b = document.createElement('button');
+            const cost = c.money && c.money < 0 ? -c.money : 0;
+            const afford = cost <= ctx.funds() + result.money;
+            b.innerHTML = `<span>${k + 1}</span>`;
+            b.append(document.createTextNode(fillText(c.t, ctx.meName, ctx.partnerName)));
+            b.disabled = !afford;
+            if (!afford) b.title = 'Not enough money';
+            b.onclick = (e) => {
+              e.stopPropagation();
+              if (c.set) Object.assign(result.choices, c.set);
+              if (c.money) result.money += c.money;
+              if (c.end) return finish();
+              show(c.next ?? i + 1);
+            };
+            this.choicesEl.appendChild(b);
+          });
+        } else {
+          this.hintEl.style.display = '';
+          this.advance = () => (this.typing ? this.skipTyping() : next());
+        }
+      };
+      show(0);
+    });
+  }
+
+  private fullText = '';
+  private typeText(text: string) {
+    this.fullText = text;
+    this.textEl.textContent = '';
+    let i = 0;
+    clearInterval(this.typing);
+    this.typing = window.setInterval(() => {
+      i += 2;
+      this.textEl.textContent = text.slice(0, i);
+      if (i >= text.length) this.skipTyping();
+    }, 18);
+  }
+
+  private skipTyping() {
+    clearInterval(this.typing);
+    this.typing = 0;
+    this.textEl.textContent = this.fullText;
+  }
+}
