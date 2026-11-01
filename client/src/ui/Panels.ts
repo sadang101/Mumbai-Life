@@ -86,11 +86,11 @@ export function kindLabel(kind: string) {
   return ({
     chai_stall: 'Chai stall', vada_pav_stall: 'Vada pav stall', fatima_stall: 'Chai & kheema pav',
     chaat_stall: 'Chaat corner', udupi: 'Udupi restaurant', irani_cafe: 'Café', restaurant: 'Restaurant',
-    kirana: 'Kirana · groceries', fish_market: 'Fish & meat', flower: 'Flowers',
+    kirana: 'Kirana · groceries', fish_market: 'Fish & meat', flower: 'Flowers', clothes: 'Clothing store',
   } as Record<string, string>)[kind] ?? kind;
 }
 
-export function openInventory(ui: HTMLElement, state: PlayerState) {
+export function openInventory(ui: HTMLElement, state: PlayerState, give?: { label: string; can: () => boolean; act: (item: string) => void }) {
   const m = new Modal(ui, 'Your bag', 'Click to eat or drink');
   const render = () => {
     m.body.innerHTML = '';
@@ -114,6 +114,14 @@ export function openInventory(ui: HTMLElement, state: PlayerState) {
         b.textContent = item.kind === 'drink' ? 'Drink' : 'Eat';
         b.onclick = () => state.act({ k: 'consume', item: id });
         right.appendChild(b);
+      }
+      // Hand it to the partner standing next to you.
+      if (give?.can()) {
+        const g = document.createElement('button');
+        g.className = 'ghost';
+        g.textContent = give.label;
+        g.onclick = () => give.act(id);
+        right.appendChild(g);
       }
       m.body.appendChild(itemRow(item, right));
     }

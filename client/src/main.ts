@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { ACCOUNTS } from '@ml/shared';
 import { Game } from './game/Game.ts';
+import { isTouchDevice } from './engine/Input.ts';
 import { QUALITY, autoQuality, type Quality } from './game/quality.ts';
 import { Connection } from './net/Connection.ts';
 import type { Manifest, Overview } from './world/mapTypes.ts';
@@ -16,6 +17,26 @@ function store(key: string, value?: string) {
     /* storage unavailable (private mode) */
   }
   return null;
+}
+
+const isTouch = isTouchDevice();
+
+/** Phones play full-screen in landscape. Needs a user gesture; iOS ignores the lock and shows the rotate prompt instead. */
+function enterLandscape() {
+  if (!isTouch) return;
+  const el = document.documentElement;
+  const fs = el.requestFullscreen?.({ navigationUI: 'hide' }) ?? Promise.resolve();
+  fs.then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => {
+      /* not supported (iOS Safari): the rotate overlay covers portrait */
+    });
+}
+
+function addRotateOverlay() {
+  const el = document.createElement('div');
+  el.className = 'rotate';
+  el.innerHTML = '<div><div>📱</div><p>Turn your phone sideways to play</p></div>';
+  document.body.appendChild(el);
 }
 
 function showLogin(): Promise<{ conn: Connection; welcome: Awaited<ReturnType<Connection['connect']>>; quality: Quality }> {
@@ -64,6 +85,7 @@ function showLogin(): Promise<{ conn: Connection; welcome: Awaited<ReturnType<Co
       }
       submit.disabled = true;
       err.textContent = '';
+      enterLandscape();
       const conn = new Connection();
       try {
         const welcome = await conn.connect(who, pass.value);
@@ -100,6 +122,7 @@ function showLoading() {
 }
 
 async function main() {
+  addRotateOverlay();
   const mapPromise = Promise.all([
     fetch('/map/manifest.json').then((r) => r.json() as Promise<Manifest>),
     fetch('/map/overview.json').then((r) => r.json() as Promise<Overview>),

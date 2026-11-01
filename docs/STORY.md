@@ -1,146 +1,210 @@
 # Mumbai Life — Story Bible
 
-> **Working title of the story: "Sapno Ka Sheher" (City of Dreams)**
-> A rags-to-riches story with long peaceful stretches between its heavy moments.
+> **Working title: "Sapno Ka Sheher" (City of Dreams)**
+> Two strangers arrive in Mumbai with nothing. They build a life, fall in love, and stumble into a
+> conspiracy that runs under the whole city. A rags-to-riches life sim that slowly becomes a crime
+> thriller, with long peaceful stretches between the heavy moments.
 > Target length: 70–90 hours of main story plus side content, so at 1–2 hours a day it takes
-> 3–6 weeks of real time to finish.
+> 3–6 weeks of real time.
 
-## How the pacing works
+## Two layers
 
-The story is not one long corridor of missions. Each chapter has **gates** that only real life in the
-game can open:
+**Layer 1 — Your life.** Jobs, money, the chawl, food, trains, clothes, dates, a flat, a business,
+the stock market. You can spend days just living in Mumbai without touching the story.
 
+**Layer 2 — The story.** Chapters unlock through gates (below) and play out through calls, meetings,
+choices and missions. It **only moves forward while both of you are online**; alone, you can do
+everything else (earn, shop, sleep, explore). The two arrival chapters are the exception, so each of
+you can get settled on your own.
+
+The layers feed each other: a gang war hits your business, a friend from work becomes a mission
+contact, Anna spots something during an ordinary shopping trip.
+
+### Pacing gates
 - **Time:** "Day 5 or later", "on a Sunday", "between 6 and 9 PM"
-- **Money:** "Have ₹8,000 saved", "Pay ₹15,000 rent deposit"
-- **Life:** job level, skills (cooking, driving, trading), reputation in a neighbourhood, relationship
-- **Together:** some chapters need *both* Sarang and Anna online (co-op missions); others are personal
+- **Money:** "Have ₹8,000 saved", "Pay ₹15,000 deposit"
+- **Life:** job level, skills (cooking, driving, trading), reputation, relationship stage
+- **Together:** co-op chapters need both of you in the same place
 
-Between gates the player lives: works shifts, cooks, takes locals, explores, invests, makes side money.
-That is where the "peaceful" part lives. The heavy beats (betrayal, arrest, a death in the chawl,
-a flood) land after long calm stretches so they hit harder.
+Heavy chapters are followed by at least two light ones.
+
+## The city remembers
+NPCs have **memory, moods and schedules**. Written dialogue changes with what you did:
+- Shopkeepers open and close on time, recognise regulars, remember unpaid bills and arguments, and can
+  refuse to serve you or hide you from people chasing you.
+- Constables remember your face, question witnesses, and treat you by your record.
+- Friends call, invite, borrow money, and can betray you.
+- Every story character tracks **trust** in each of you. Helping an old man cross the road can mean
+  his son hides you in his shop three weeks later.
+
+Each neighbourhood keeps a **reputation** (street, business, police). Factions keep a **standing**.
+
+## The couple
+The relationship is gameplay, tracked as **bond** (time together) and **stage**:
+strangers → friends → close friends → dating → engaged → married.
+- Doing things together raises bond (interactions, co-op chapters, meals, dates).
+- Bond alone carries you to close friends; **dating starts when one of you asks the other out**;
+  engagement needs a ring and a proposal; the wedding is a story chapter.
+- Big decisions made alone, or lying in a dialogue choice, cost **trust** and can start arguments.
+- Some chapters give the two of you *different information*, and the final choice needs you to talk.
 
 ## The two leads
 
-**Sarang Patil (player).** 24, from a village near Nashik. Father passed away; his grandmother **Aaji**
-raised him. Did a diploma in mechanical engineering, could not find work, and stepped off the
-Panchavati Express at **Dadar** with ₹500, one bag and a notebook of business ideas. Funny, stubborn,
-trusts people too fast.
+**Sarang Patil.** 24, from a village near Nashik, raised by his grandmother **Aaji**. A mechanical
+diploma, no job, and a notebook of business ideas. Steps off the Panchavati Express at **Dadar** with
+₹500. Funny, stubborn, trusts people too fast.
 
-**Anna Joseph (player).** 23, from Kochi. Trained graphic designer, the first in her family to move
-to Mumbai. Her father **Joseph** wants her home and married; she has three months to prove she can
-make it. Arrives at **CSMT** the same week as Sarang. Sharp, ambitious, a brilliant cook of her
-mother's Kerala recipes, slow to trust.
+**Anna Joseph.** 23, a graphic designer from Kochi, the first in her family to leave Kerala. Her father
+**Joseph** gave her three months to make it or come home. She arrives at **CSMT** on the Kochi Express
+the same morning. Sharp, ambitious, a brilliant cook of her mother's recipes, slow to trust.
+*What she doesn't know:* her uncle **Thomas Joseph**, a Mumbai crime journalist, vanished five years
+ago. It is the real reason Papa fears Mumbai, and the family never talks about it.
 
-They meet in Chapter 2 when the chawl caretaker gives them the last two rooms on the same floor of
-**Shanti Niwas Chawl, Dadar (West)**.
+They meet at **Shanti Niwas Chawl, Dadar (West)**, where Ramu Kaka has two rooms left on one floor.
 
 ## The cast
 
 | Character | Who they are | Arc |
 |---|---|---|
-| **Ramesh "Ramu" Kaka** | 68, caretaker of Shanti Niwas. Ex-mill worker from the Girangaon days | Mentor and grandfather figure. Gives both of them rooms on credit. Dies peacefully in Act 3 and leaves Sarang his old Bajaj scooter and a letter |
-| **Vikram "Vicky" Shetty** | 27, smooth-talking hustler Sarang meets on the 8:14 Virar fast | **Betrayer.** Gets Sarang his first delivery job and becomes his best friend. In Act 3 he uses Sarang's scooter and delivery ID to move stolen phones for Bhau, and Sarang is arrested. In Act 5 the player decides whether he goes to prison or gets a second chance |
-| **Meera Iyer** | 25, Anna's college senior, art director at an ad agency in Lower Parel | **Helps, then betrays, then redeems.** Gets Anna freelance work, then presents Anna's campaign pitch as her own (Act 2). Confesses in Act 4 when the client asks for "the girl who drew the original sketches" |
-| **Fatima Khan ("Fatima Aunty")** | 55, runs a famous kheema-pav and chai stall outside Dadar station | Teaches cooking. Lends Anna her stall for a week. Moral compass of the story |
-| **Chotu (Imran)** | 12, sells chai on platform 1 | Street-smart guide to the locals and Dadar's shortcuts. The players can fund his schooling: a long side arc that ends at his school annual day in the Epilogue |
-| **Dagdu "Bhau" Bhosale** | 50s, local strongman with a "protection" racket and political friends | **Antagonist.** Tempts Sarang with fast money (the optional crime path), squeezes Anna's stall, and is behind the stolen-phone ring |
-| **Inspector Prakash Kadam** | 45, Dadar police station | Arrests Sarang, starts to doubt the evidence, and becomes an ally against Bhau in Act 4 |
-| **Advocate Nandini Desai** | 38, legal-aid lawyer | Anna finds her in Act 3. Fights Sarang's bail and case |
-| **Kabir Ansari** | 30, Sarang's cellmate in Arthur Road Jail | Ex-pickpocket. Teaches Sarang to survive jail, later works at his business and becomes fiercely loyal |
-| **Rohan Mehta** | 29, rich Bandra start-up founder | Offers Anna a dream job and charms her. Turns out to be using her designs to raise money before shutting the company down. Creates the relationship's big test |
-| **Lakshmi "Lucky" Rao** | 41, stockbroker at Dalal Street | Mentor for the stock market and options game. Warns about greed and gets caught in a market crash herself |
-| **Aaji** | Sarang's grandmother (phone calls, later visits) | Her illness in Act 2 drives Sarang's need for money. Comes to Mumbai for the wedding |
-| **Joseph & Mary Joseph** | Anna's parents (phone calls, later visit) | Father resists the move and the relationship, then comes round in Act 5 |
-| **Pinto** | 35, Goan mechanic in Mahim | Fixes vehicles and teaches driving. Comic relief |
+| **Ramesh "Ramu" Kaka** | 68, caretaker of Shanti Niwas, ex-mill worker | Mentor. Gives both of you rooms on credit. Knew Thomas. Dies in Act 3, leaving Sarang his Bajaj scooter and a letter that points to Project Raat |
+| **Vikram "Vicky" Shetty** | 27, hustler from the 8:14 fast | **Betrayer.** Best friend in Act 1–2, secretly runs errands for the Dockyard Boys. Frames Sarang to get the black bag back. Final choice in Act 5: prison or a second chance |
+| **Meera Iyer** | 25, Anna's college senior, art director in Lower Parel | **Helps, betrays, redeems.** Steals Anna's pitch (Act 2). Later revealed as **the double agent** feeding Rohan information (Act 4), then confesses and helps |
+| **Fatima Khan ("Fatima Aunty")** | 55, kheema-pav stall outside Dadar station | Moral compass. Teaches cooking. Hides Sarang when he's on the run |
+| **Chotu (Imran)** | 12, chai boy on platform 1 | Guide to the locals. Sees things nobody notices. You can fund his school |
+| **Dagdu "Bhau" Bhosale** | 50s, local strongman | Street face of **the Syndicate** in Dadar: hafta, illegal betting, stolen phones |
+| **Inspector Prakash Kadam** | 45, Dadar police | Arrests Sarang, doubts the evidence, becomes an honest ally |
+| **ACP Vinod Rane** | 52, Crime Branch | **The inside man.** Paid by the Syndicate, on the list in the black bag |
+| **Advocate Nandini Desai** | 38, legal-aid lawyer | Fights Sarang's bail; later the key to going public |
+| **Kabir Ansari** | 30, cellmate at Arthur Road | Ex-pickpocket. Fiercely loyal once out |
+| **Rohan Mehta** | 29, Bandra start-up founder | Charms Anna with a dream job. Fronts for **the Black File**: his "company" buys land Project Raat has already stolen |
+| **Lakshmi "Lucky" Rao** | 41, Dalal Street broker | Market mentor. Warns about greed; gets burned in the crash |
+| **Salim "Docks" Qureshi** | 40s, runs the Dockyard Boys | Gang boss at the docks; can become a dangerous ally or enemy |
+| **Corporator Anil Shinde** | 58, the Red Circle | Politician who sells permissions and silence |
+| **Thomas Joseph** | 48, Anna's missing uncle | Alive. In hiding since he built Project Raat's first file |
+| **Aaji** | Sarang's grandmother | Calls; illness in Act 2; comes for the wedding |
+| **Joseph & Mary Joseph** | Anna's parents | Papa resists; the truth about Thomas breaks him open in Act 4 |
+| **Pinto** | 35, Goan mechanic in Mahim | Fixes vehicles, teaches driving, underground races |
+
+## The factions
+| Faction | What it is | How you meet it |
+|---|---|---|
+| **The Syndicate** | Organised crime behind legitimate fronts: hafta, betting, smuggling, laundering | Bhau's hafta (Act 1), Vicky's favours, shady side jobs |
+| **The Red Circle** | Political corruption: permits, land, votes | Shinde's office; your business licence; the land files |
+| **Dockyard Boys** | Street gang at the docks | Vicky's crew; smuggling runs; the Byculla car |
+| **The Black File** | Influential people who own Project Raat | Rohan's investors; the hotel gala |
+| **Mumbai Crime Branch** | Police, honest and bought | Kadam (honest), Rane (bought) |
+
+Your choices make each one an enemy, an ally or a temporary partner, and decide the endings.
+
+**Project Raat** is a secret database: decades of illegal land grabs, criminal partnerships and
+compromised officials, enough to control whole neighbourhoods. Thomas started it as a journalist;
+the Black File stole it and turned it into a weapon.
 
 ## Acts and chapters
 
 ### Prologue: "Aamchi Mumbai" (Day 1)
-1. **Platform Number 5.** Sarang steps off at Dadar; Anna's train pulls into CSMT. Tutorial: walking,
-   the phone, Mindicator, the minimap. Meet Chotu, buy your first cutting chai (₹10).
-2. **A Room in Shanti Niwas.** Both are sent to Ramu Kaka by different people. Only two rooms are left:
-   ₹6,000/month each, and Kaka agrees to take rent at the end of the month. *First meeting of Sarang
-   and Anna*: an argument over a shared bathroom schedule.
+0. **The Kochi Express** *(Anna, solo)*. CSMT. A porter, Shankar, explains the UTS app and the local
+   to Dadar. First ticket, first train.
+1. **Platform Number 5** *(both, solo)*. Dadar. Chotu, cutting chai, Mindicator, Shanti Niwas.
+2. **A Room in Shanti Niwas** *(solo)*. Ramu Kaka, rooms on credit, a first argument over the bathroom.
+3. **Calling Home** *(solo)*. Aaji / Papa.
 
 ### Act 1: "Sangharsh" (Struggle), Days 1–14
-3. **Work Is Worship.** Choose a first job from the Jobs app: delivery rider, Fatima's stall helper,
-   or (Anna) a freelance design gig.
-4. **The 8:14 Fast.** Sarang learns the locals (Phase 3 trains) and meets Vicky, who promises a
-   better-paying delivery contract.
-5. **Fatima's Kitchen.** Anna helps at Fatima Aunty's stall during the evening rush and learns kheema pav.
-6. **Rent Day Is Coming.** Save ₹6,000 by Day 10. Side gigs open up.
-7. **Meera.** Anna reconnects with Meera, who offers freelance work at her agency in Lower Parel.
-8. **Bhau's Hafta.** Bhau's men demand ₹500 "protection" from Fatima's stall. First moral choice:
-   pay, refuse, or ask Vicky for help (Vicky "handles it", which seeds the betrayal).
-9. **Chai on the Terrace** *(co-op)*. Sarang and Anna share dinner on the chawl terrace and agree to
-   help each other. Quiet, peaceful chapter.
-10. **Aaji Calls.** Grandmother's health scare: ₹20,000 for treatment. This becomes the long goal of Act 2.
+4. **Work Is Worship.** First job.
+5. **The 8:14 Fast.** Sarang meets Vicky on the local.
+6. **Fatima's Kitchen.** Anna at the stall.
+7. **Rent Day Is Coming.** ₹6,000 by Day 10.
+8. **Meera.** Freelance work in Lower Parel.
+9. **Bhau's Hafta.** Pay, refuse, or let Vicky "handle it".
+10. **Chai on the Terrace** *(co-op)*. You become friends.
+11. **Aaji Calls.** ₹20,000 for treatment.
+12. **The Missing Package** *(co-op, built)*. A parcel left at the chawl gate, smelling of diesel;
+    open it (a phone, a ledger, a Mazagaon dock pass), leave it sealed, or plan to take it to Kadam.
+    Two Dockyard Boys come for it: hand it over, ask questions, or lie. Flags: `package_choice`,
+    `package_returned`/`package_asked`/`package_lied`, `dockyard_noticed`. The lie pays off (badly)
+    in Act 2.
 
 ### Act 2: "Jugaad" (Hustle), Days 15–35
-11. **The Vada Pav Plan.** Sarang pitches a food-cart business. Needs a licence, a cart and savings.
-12. **Pitch Night.** Anna designs a campaign for "Kesari Chai". Meera presents it as her own. *Betrayal #1*.
-13. **Monsoon.** The first big rain: flooded Hindmata, locals stop, a rescue mission in waist-deep
-    water *(co-op)*.
-14. **Ganpati Bappa Morya.** A festival chapter: the chawl's Ganpati, an immersion procession at
-    Chowpatty, a dance mini-game. Peaceful and celebratory.
-15. **Twenty Thousand.** Send Aaji the money. Emotional phone scene.
-16. **Something Between Us.** The first romantic beat: a walk on Marine Drive at night *(co-op, optional)*.
-17. **Vicky's Favour.** Vicky borrows Sarang's delivery ID "for one day". *Seed of Betrayal #2.*
-18. **Grand Opening.** The food cart (Sarang) or the freelance studio (Anna) launches.
+13. **The Vada Pav Plan.** Sarang's food cart.
+14. **Pitch Night.** Meera steals Anna's Kesari Chai campaign. *Betrayal #1.*
+15. **Monsoon** *(co-op)*. Flooded Hindmata, a rescue in waist-deep water.
+16. **Ganpati Bappa Morya.** Festival chapter, immersion at Chowpatty. Peaceful.
+17. **Twenty Thousand.** Money for Aaji.
+18. **Something Between Us** *(co-op)*. Marine Drive at night. One of you asks the other out.
+19. **A Night to Remember** *(co-op, dating)*. Your first proper date: book a table, buy a gift,
+    dress up. Someone follows you both home.
+20. **Vicky's Favour.** Vicky borrows Sarang's delivery ID "for one day".
+21. **The Byculla Incident** *(co-op)*. 11:47 PM, returning from dropping Anna at Meera's. An injured
+    man throws a black bag into Sarang's scooter: *"Don't trust the police. They've already been paid."*
+    A chase through Byculla. Inside: ₹25 lakh, an encrypted phone, photographs, a list of police
+    officers, and a document titled **PROJECT RAAT**. Anna recognises one photograph: **Uncle Thomas**.
+    The life sim becomes a thriller.
 
 ### Act 3: "Andhera" (Darkness), Days 36–55
-19. **The Raid.** Police raid the chawl and find stolen phones in delivery boxes under Sarang's name.
-    Arrest cutscene. *Betrayal #2 revealed.*
-20. **Arthur Road.** The jail chapter, playable as Sarang: routines, jail jobs, meeting Kabir, a fight
-    you can avoid or win. Time passes in jail.
-21. **Anna's Fight.** Anna's playable chapter: find Advocate Nandini, raise bail money, chase Vicky's
-    trail across Bandra and Kurla *(Phase 4 crowds and police)*.
-22. **Kaka.** Ramu Kaka passes away while Sarang is inside. Anna organises the funeral; Sarang gets a
-    few hours of parole. The heaviest chapter in the game.
-23. **Bail.** Sarang is out but has lost his job and reputation.
-24. **The Truth.** Find evidence that Vicky and Bhau ran the phone ring *(co-op)*. Inspector Kadam
-    starts listening.
+22. **The Underground Contact.** A man in a Dongri restaurant offers to read the phone, for a favour.
+23. **The Wrong Friends.** Vicky offers a "business" that pays too well (Syndicate laundering). Accept
+    for money and heat, or refuse.
+24. **The Raid.** Police find stolen phones in delivery boxes under Sarang's name: the Syndicate's way
+    of getting the bag back. Arrest. *Betrayal #2: Vicky.*
+25. **Arthur Road** *(Sarang)*. Playable jail: routines, jail jobs, Kabir, a fight to avoid or win,
+    good-behaviour days.
+26. **Anna's Fight** *(Anna)*. Find Advocate Nandini, raise bail, find witnesses, chase Vicky across
+    Bandra and Kurla. Pay bail from the joint account.
+27. **Kaka.** Ramu Kaka passes away. His letter mentions Thomas. The heaviest chapter.
+28. **Bail.** Out, but jobless and watched.
+29. **The Inside Man** *(co-op)*. Someone in the Crime Branch is feeding the Syndicate. Kadam starts
+    listening; the list in the bag points at ACP Rane.
 
-### Act 4: "Udaan" (Rise), Days 56–80
-25. **Starting Over.** Rebuild: the scooter from Kaka, a new job, Kabir's help.
-26. **Dalal Street.** Lucky Rao teaches stocks and options (Phase 6). The first portfolio.
-27. **Meera's Confession.** The Kesari Chai client wants the original designer. Meera confesses.
-    Choice: forgive her or cut her off.
-28. **The Bandra Offer.** Rohan Mehta offers Anna a creative-director role. Tension with Sarang.
-29. **Own Four Walls.** Buy or rent your first flat (Phase 5 property).
-30. **Rohan's Game.** Anna discovers Rohan's fraud and exposes it.
-31. **Bhau's Downfall** *(co-op)*. A sting with Inspector Kadam: wear a wire, a chase through Dharavi,
-    the arrest of Bhau. Choice about Vicky: testify against him, or help him turn approver.
-32. **Market Crash.** The simulated market crashes; Lucky loses big. A lesson about leverage.
-33. **First Car.** Driving test with Pinto, buy a car.
+### Act 4: "Udaan" (Rise), Days 56–85
+30. **Starting Over.** Kaka's scooter, Kabir's help, a new business.
+31. **Dalal Street.** Lucky Rao, stocks and options.
+32. **Anna's Secret** *(co-op)*. The phone decrypts. Thomas built Project Raat's first file; the
+    Syndicate believes Anna has a copy. Papa finally tells the truth.
+33. **The Bandra Offer.** Rohan offers Anna a creative-director role.
+34. **Own Four Walls.** Your first flat.
+35. **The Ring.** A ring from the mall; a proposal at Marine Drive at sunset *(co-op)*.
+36. **Two Families.** Aaji and the Josephs in Mumbai. A dinner that goes badly, then well.
+37. **Shaadi** *(co-op)*. Haldi, sangeet, a Maharashtrian mandap ceremony and a Kerala church wedding,
+    then the reception. Fatima, Kabir, Chotu, Kadam, Meera (if forgiven).
+38. **The Double Agent.** Meera has been feeding Rohan everything. Confession; forgive or cut off.
+39. **The Hotel Incident** *(co-op)*. A Black File gala in Colaba. Someone tries to kill a businessman;
+    who you save decides who becomes your ally.
+40. **The Great Mumbai Chase** *(co-op)*. Rane's men, roadblocks, traffic, rain.
+41. **Missing** *(co-op, asymmetric)*. Anna is taken. *"You've been warned."* Sarang investigates
+    across the city while Anna, playable, plans an escape from a godown at the docks.
+42. **The Black File.** You learn what Project Raat really is, and they know you know.
+43. **Bhau's Downfall** *(co-op)*. A sting with Kadam, a chase through Dharavi. Choice about Vicky.
 
-### Act 5: "Ghar" (Home), Days 81–100
-34. **The Ring.** Sarang (or Anna) buys a ring from the mall. Proposal at Marine Drive at sunset *(co-op)*.
-35. **Two Families.** Convince Aaji and the Josephs. Joseph flies to Mumbai; a dinner that goes badly,
-    then well.
-36. **Shaadi.** A two-ceremony wedding, Maharashtrian and Malayali Christian, with Fatima Aunty,
-    Kabir, Chotu, Meera (if forgiven) and Inspector Kadam as guests.
-37. **A New Member.** Adopt a dog from the Bandra shelter (Phase 8 pets).
-38. **Together Inc.** Merge the businesses into one joint company.
-39. **Vicky Returns.** He is out of jail (or back from hiding). The final choice: forgiveness or justice.
+### Act 5: "The Last Monsoon", Days 86–100
+44. **Flood City.** Heavy rain, flooded streets, power cuts, police checkpoints. The Syndicate is
+    falling apart and every faction wants the database.
+45. **Thomas.** Find Anna's uncle, alive, in hiding.
+46. **Vicky Returns.** Forgiveness or justice.
+47. **The Final Decision** *(co-op)*. Each of you holds half the information. Talk, then choose:
+    - **A — The Ordinary Life.** Cooperate with investigators, leave crime behind, a peaceful life.
+    - **B — The Business Empire.** Use what you know to build power, wealth and political reach.
+    - **C — The Underworld.** Take over the network. Mumbai's underground is yours, and so are its enemies.
+    - **D — The Truth.** Publish everything with Nandini and Thomas, whatever it costs.
+    - **E — Together, Always.** Destroy the database and start over outside Mumbai.
+    - **Hidden endings** from trust, faction standing and who you saved along the way.
 
 ### Epilogue: "Sapno Ka Sheher"
-40. **Chotu's Annual Day.** The kid you sponsored gives the school speech.
-41. **Open World.** An empire to grow: BKC office, more properties, a restaurant chain. The world
-    keeps going.
+48. **Chotu's Annual Day.** The kid you sponsored gives the school speech.
+49. **Open World.** The city keeps going: properties, businesses, a family, a dog.
 
-## Side arcs (unlock across the acts)
-- **Chotu's school**: tuition, uniforms, exams (10 small missions)
-- **Pinto's garage**: vehicle repair jobs, street races at Worli Sea Face
-- **Fatima's recipes**: 20 recipes to learn, a cooking contest
-- **Dabbawala day**: work a full dabbawala delivery route on the locals
-- **Bollywood extra**: a day on a film set in Film City
-- **Marine Drive regulars**: the jogger, the poet, the old couple: small human stories
-- **Lost and found**: return lost items found in local trains
-- **Chawl life**: neighbours' requests, power cuts, cricket in the gully
+## Side arcs and city life
+- **Chotu's school**: tuition, uniforms, exams
+- **Pinto's garage**: repairs, underground races at Worli Sea Face
+- **Fatima's recipes**: 20 recipes, a cooking contest
+- **Dabbawala day**, **Bollywood extra**, **Marine Drive regulars**, **Lost and found**, **Chawl life**
+- **Random city events**: someone asking directions, a road accident, a street argument, a missing-
+  person poster, a shopkeeper needing help, a wedding baraat, a festival, sudden rain, a traffic jam,
+  a street performance, a stranger following you
+- **Couple moments**: a 2 AM phone call, a surprise one of you plans for the other, birthdays,
+  anniversaries, holidays, arguments to resolve
 
 ## Tone rules
 - No glorified violence. Crime exists, and it costs (jail, money, relationships).
 - Mumbai is a character: rain, crowds, kindness from strangers, vada pav at 2 AM.
 - Heavy chapters are followed by at least two light ones.
-- The co-op chapters are moments for the two players to be together, not chores.
+- Co-op chapters are moments for the two of you to be together, not chores.

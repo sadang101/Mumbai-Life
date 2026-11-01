@@ -1,8 +1,10 @@
-import { NPC_BY_ID, SPEAKER_NAMES, fillText, type Choice, type DialogueDef, type FlagValue, type Line } from '@ml/shared';
+import { NPC_BY_ID, SPEAKER_NAMES, evalCond, fillText, type Choice, type CondContext, type DialogueDef, type FlagValue, type Line, type MemEffect } from '@ml/shared';
 
 export interface DialogueResult {
   choices: Record<string, FlagValue>;
   money: number;
+  /** Memory effects carried by the choices the player picked, reported to the server. */
+  mem: MemEffect[];
 }
 
 export interface DialogueContext {
@@ -11,6 +13,8 @@ export interface DialogueContext {
   partnerName: string;
   /** Cash + bank, to grey out choices the player can't afford. */
   funds: () => number;
+  /** Memory/rep context for `when` conditions on lines and choices (NPC_MEMORY.md). */
+  conds?: CondContext;
   /** Called when a line starts, so the game can animate and frame the speaker. */
   onLine?: (line: Line) => void;
 }
@@ -64,7 +68,7 @@ export class DialogueUI {
 
   /** Plays a dialogue to the end and resolves with the flags/money from the choices made. */
   play(d: DialogueDef, ctx: DialogueContext): Promise<DialogueResult> {
-    const result: DialogueResult = { choices: {}, money: 0 };
+    const result: DialogueResult = { choices: {}, money: 0, mem: [] };
     const lines = d.lines;
     this.open = true;
     this.root.classList.add('open');
@@ -74,6 +78,8 @@ export class DialogueUI {
       this.callEl.querySelector('.caller')!.textContent = caller ? this.speakerName(caller.s, ctx) : 'Unknown';
     }
 
+    const conds: CondContext = ctx.conds ?? { view: null, flags: {}, stage: 'strangers', stageIndex: () => 0, factions: {} };
+
     return new Promise((resolve) => {
       const finish = () => {
         this.open = false;
@@ -82,8 +88,8 @@ export class DialogueUI {
         resolve(result);
       };
       const show = (i: number) => {
-        // Skip lines meant only for the other player
-        while (i < lines.length && lines[i].only && lines[i].only !== ctx.me) i++;
+        // Skip lines meant only for the other player, and lines gated off by a `when` condition.
+        while (i < lines.length && ((lines[i].only && lines[i].only !== ctx.me) || !evalCond(lines[i].when, conds))) i++;
         if (i >= lines.length) return finish();
         const line = lines[i];
         ctx.onLine?.(line);
@@ -97,10 +103,11 @@ export class DialogueUI {
           if (line.end) return finish();
           show(line.next ?? i + 1);
         };
-        if (line.choices) {
+        const visible = line.choices?.filter((c) => evalCond(c.when, conds)) ?? [];
+        if (visible.length) {
           this.hintEl.style.display = 'none';
           this.advance = () => this.skipTyping();
-          line.choices.forEach((c: Choice, k) => {
+          visible.forEach((c: Choice, k) => {
             const b = document.createElement('button');
             const cost = c.money && c.money < 0 ? -c.money : 0;
             const afford = cost <= ctx.funds() + result.money;
@@ -112,6 +119,7 @@ export class DialogueUI {
               e.stopPropagation();
               if (c.set) Object.assign(result.choices, c.set);
               if (c.money) result.money += c.money;
+              if (c.mem) result.mem.push(c.mem);
               if (c.end) return finish();
               show(c.next ?? i + 1);
             };

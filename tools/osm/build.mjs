@@ -631,6 +631,38 @@ put('dadar_station', dadarW.x, dadarW.z, { name: 'Dadar station' });
   if (bestP && bd < 300) put('dadar_platform', bestP[0], bestP[1], { y: 0.9, name: 'Dadar platform' });
   else put('dadar_platform', dadarW.x, dadarW.z, { name: 'Dadar platform' });
 }
+// CSMT, where Anna's train from Kochi arrives: a platform near the terminus and the pavement outside.
+{
+  const csmt = stationNamed(/CSMT|Chhatrapati Shivaji/i) ?? dadarW;
+  let bestP = null, bd = Infinity;
+  for (const c of chunks.values()) for (const pl of c.platforms) {
+    const ring = []; for (let i = 0; i < pl.p.length; i += 2) ring.push([pl.p[i], pl.p[i + 1]]);
+    const cc = centroid(ring);
+    const d = Math.hypot(cc[0] - csmt.x, cc[1] - csmt.z);
+    if (d < bd) { bd = d; bestP = cc; }
+  }
+  if (bestP && bd < 400) put('csmt_platform', bestP[0], bestP[1], { y: 0.9, name: 'CSMT platform' });
+  else put('csmt_platform', csmt.x, csmt.z, { name: 'CSMT' });
+  const out = pavement(csmt.x, csmt.z, 2.5);
+  put('csmt_exit', out.x, out.z, { name: 'CSMT station exit' });
+}
+// Crime, justice and market places (Phases 6–7): pavement spots beside the real locations.
+{
+  const at = (id, lat, lon, name) => {
+    const [x, z] = project(lat, lon);
+    const p = pavement(x, z, 1.6);
+    put(id, p.x, p.z, { name });
+  };
+  at('jail_gate', 18.9733, 72.8258, 'Arthur Road Jail');
+  at('court', 18.9295, 72.8322, 'City Civil & Sessions Court');
+  at('bse', 18.9298, 72.8337, 'Bombay Stock Exchange, Dalal Street');
+  at('docks_pickup', 18.958, 72.845, 'Mazagaon Dock gate');
+  at('dongri_contact', 18.957, 72.832, 'Noor Mohammadi Hotel, Dongri');
+  at('pawn_shop', 18.947, 72.834, 'Bharat Watch Co. (pawn)');
+  at('crime_branch', 18.9465, 72.8347, 'Mumbai Police HQ · Crime Branch');
+  at('rohan_office', 19.0596, 72.8295, 'Mehta Ventures, Bandra');
+  at('hotel_gala', 18.9217, 72.8330, 'The Gateway Palace Hotel, Colaba');
+}
 // The chawl: a 3–5 storey building 150–450 m west of Dadar station with a road at its door
 {
   let best = null, score = Infinity;
@@ -724,6 +756,7 @@ for (const p of pois) {
   else if (p.k === 'shop' && /convenience|supermarket|general|grocery/.test(p.s ?? '')) kind = 'kirana';
   else if (p.k === 'shop' && /seafood|butcher/.test(p.s ?? '')) kind = 'fish_market';
   else if (p.k === 'shop' && /florist/.test(p.s ?? '')) kind = 'flower';
+  else if (p.k === 'shop' && /^(clothes|fashion|boutique|shoes|tailor|fabric|department_store)$/.test(p.s ?? '')) kind = 'clothes';
   if (!kind) continue;
   const q = pavement(p.x, p.z, 0.8);
   shopsOut.push({ id: p.osm, kind, name: p.n, x: r1(q.x), z: r1(q.z), cu: p.cu });
@@ -737,9 +770,10 @@ console.log(`places: ${Object.keys(places).length}, shops: ${shopsOut.length}, a
 // ---------------------------------------------------------------- suburban rail lines
 // Each line is traced through the real track network: shortest path between consecutive stations.
 const LINES = [
-  { id: 'WR', name: 'Western Line', color: '#c1121f', stops: ['Churchgate', 'Marine Lines', 'Charni Road', 'Grant Road', 'Mumbai Central', 'Mahalaxmi', 'Lower Parel', 'Prabhadevi', 'Dadar', 'Matunga Road', 'Mahim Junction', 'Bandra', 'Khar Road'] },
-  { id: 'CR', name: 'Central Line', color: '#e9a100', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Byculla', 'Chinchpokli', 'Currey Road', 'Parel', 'Dadar', 'Matunga', 'Sion'] },
-  { id: 'HR', name: 'Harbour Line', color: '#6a4c93', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', "King's Circle", 'Mahim Junction', 'Bandra'] },
+  { id: 'WR', name: 'Western Line', color: '#c1121f', stops: ['Churchgate', 'Marine Lines', 'Charni Road', 'Grant Road', 'Mumbai Central', 'Mahalaxmi', 'Lower Parel', 'Prabhadevi', 'Dadar', 'Matunga Road', 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri'] },
+  { id: 'CR', name: 'Central Line', color: '#e9a100', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Byculla', 'Chinchpokli', 'Currey Road', 'Parel', 'Dadar', 'Matunga', 'Sion', 'Kurla', 'Vidyavihar', 'Ghatkopar'] },
+  { id: 'HR', name: 'Harbour Line', color: '#6a4c93', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', "King's Circle", 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri'] },
+  { id: 'HK', name: 'Harbour Line (Kurla branch)', color: '#9d4edd', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', 'Guru Tegh Bahadur Nagar', 'Chuna Bhatti', 'Kurla'] },
 ];
 const railLines = [];
 {
@@ -812,7 +846,11 @@ const railLines = [];
     return null;
   };
   for (const line of LINES) {
-    const stops = line.stops.map((n) => railStations.find((s) => s.n === n)).filter(Boolean);
+    const stops = line.stops.map((n) => {
+      const st = railStations.find((s) => s.n === n);
+      if (!st) console.warn(`rail ${line.id}: no station named "${n}" in the map data`);
+      return st;
+    }).filter(Boolean);
     if (stops.length < 2) continue;
     let pts = [];
     let ok = true;
@@ -935,7 +973,12 @@ fs.writeFileSync(path.join(outDir, 'overview.json'), JSON.stringify({
 }));
 fs.writeFileSync(path.join(outDir, 'pois.json'), JSON.stringify(pois));
 fs.writeFileSync(path.join(outDir, 'landmarks.json'), JSON.stringify(landmarks));
-fs.writeFileSync(path.join(outDir, 'places.json'), JSON.stringify({ places, shops: shopsOut, atms }));
+// Every police station (for arrests: you're taken to the nearest one).
+const policeStations = landmarks.filter((l) => l.k === 'police').map((l, i) => {
+  const q = pavement(l.x, l.z, 1.5);
+  return { id: `police_${i}`, name: l.n ?? 'Police station', x: r1(q.x), z: r1(q.z) };
+});
+fs.writeFileSync(path.join(outDir, 'places.json'), JSON.stringify({ places, shops: shopsOut, atms, policeStations }));
 fs.writeFileSync(path.join(outDir, 'rail.json'), JSON.stringify(railLines));
 fs.writeFileSync(path.join(outDir, 'roads.json'), JSON.stringify(roadGraph));
 console.log(counts);

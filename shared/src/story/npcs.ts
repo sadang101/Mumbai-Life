@@ -3,6 +3,15 @@ import type { NpcDef } from './types.ts';
 /** The cast. Places resolve to world positions from client/public/map/places.json. */
 export const NPCS: NpcDef[] = [
   {
+    // Dockyard Boys, the first faction the players meet (STORY.md ch. 12).
+    id: 'dock_men', name: 'Two men in a black car', avatar: 'm_casual4', title: '',
+    where: [{ place: 'chawl_gate', quest: 'a1_package', hours: [20, 24], action: 'look_around' }],
+  },
+  {
+    id: 'porter', name: 'Shankar', avatar: 'm_worker', title: 'Licensed porter, CSMT',
+    where: [{ place: 'csmt_platform', quest: 'p0_csmt', action: 'waiting' }],
+  },
+  {
     id: 'chotu', name: 'Chotu', avatar: 'chotu', title: 'Chai boy',
     where: [{ place: 'chotu_spot', hours: [6, 23], action: 'idle2' }],
   },

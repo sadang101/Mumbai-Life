@@ -52,7 +52,8 @@ function speckle(ctx: CanvasRenderingContext2D, w: number, h: number, count: num
 function tex(c: HTMLCanvasElement, repeat = true, srgb = true) {
   const t = new THREE.CanvasTexture(c);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
+  // Ground textures are seen at grazing angles; three clamps this to the GPU's maximum.
+  t.anisotropy = 16;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

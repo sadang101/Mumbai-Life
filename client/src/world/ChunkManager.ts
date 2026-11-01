@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from '../engine/Physics.ts';
-import { buildChunk, type BuildOptions } from './builders.ts';
+import { buildChunk, type BuildingIndex, type BuildOptions } from './builders.ts';
 import type { ChunkData, Manifest } from './mapTypes.ts';
 import type { Materials } from './materials.ts';
 
@@ -9,11 +9,12 @@ interface LoadedChunk {
   key: string;
   group: THREE.Group;
   body: RAPIER.RigidBody | null;
+  buildings: BuildingIndex;
 }
 
 /**
  * Streams map chunks around a focus point: fetches JSON, builds meshes and colliders,
- * and disposes chunks that fall out of range. Builds at most one chunk per frame to avoid hitches.
+ * and disposes chunks that fall out of range. Builds at most two chunks per frame to avoid hitches.
  */
 export class ChunkManager {
   private loaded = new Map<string, LoadedChunk>();
@@ -43,6 +44,23 @@ export class ChunkManager {
   isLoaded(x: number, z: number) {
     const k = this.keyAt(x, z);
     return this.loaded.has(k) || !this.available.has(k);
+  }
+
+  /**
+   * True when (x, z) is inside, or within `margin` metres of, a building footprint in a loaded chunk.
+   * Footprints are filed under the chunk they were exported with, so neighbours are checked near borders.
+   */
+  insideBuilding(x: number, z: number, margin = 0) {
+    const s = this.size, pad = 40;
+    const x0 = Math.floor((x - pad) / s), x1 = Math.floor((x + pad) / s);
+    const z0 = Math.floor((z - pad) / s), z1 = Math.floor((z + pad) / s);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const c = this.loaded.get(`${cx}_${cz}`);
+        if (c && c.buildings.inside(x, z, margin)) return true;
+      }
+    }
+    return false;
   }
 
   private wanted(x: number, z: number) {
@@ -110,7 +128,7 @@ export class ChunkManager {
       } else body = ground;
     }
     this.root.add(built.group);
-    this.loaded.set(key, { key, group: built.group, body });
+    this.loaded.set(key, { key, group: built.group, body, buildings: built.buildings });
     return true;
   }
 
@@ -118,8 +136,9 @@ export class ChunkManager {
     const list = this.wanted(x, z);
     const want = new Set(list.map((w) => w.key));
     for (const { key } of list) if (!this.loaded.has(key) && !this.ready.has(key)) this.fetchChunk(key);
-    // Build the nearest ready chunk (one per frame).
-    for (const { key } of list) if (this.ready.has(key) && this.buildReady(key)) break;
+    // Build the nearest ready chunks: two per frame so streets ahead fill in before the player reaches them.
+    let built = 0;
+    for (const { key } of list) if (this.ready.has(key) && this.buildReady(key) && ++built >= 2) break;
     // Unload chunks well outside the radius (hysteresis avoids thrashing on borders).
     const s = this.size, R = this.opts.radius + 1.5;
     for (const [key, c] of this.loaded) {

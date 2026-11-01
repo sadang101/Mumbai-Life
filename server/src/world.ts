@@ -2,6 +2,11 @@ import type { WebSocket } from 'ws';
 import {
   ACCOUNTS,
   DEFAULT_RATE,
+  INTERACTION_BY_ID,
+  normalizeShared,
+  stageIndex,
+  type SharedState,
+  type LinkState,
   START_GAME_MINUTES,
   newSave,
   normalizeSave,
@@ -18,6 +23,9 @@ import { WorldClock } from './clock.ts';
 import { config } from './config.ts';
 import { Life } from './life.ts';
 import { Places } from './places.ts';
+import { EventBus } from './events.ts';
+import { ModuleRegistry } from './modules.ts';
+import { createSystems, type Systems } from './systems.ts';
 import type { WorldSave, WorldStore } from './store.ts';
 
 interface Session {
@@ -42,14 +50,29 @@ export class World {
   private lastClockBroadcast = 0;
   private secondAcc = 0;
   private lastGameMinutes: number;
+  shared: SharedState;
+  /** Last game minute each interaction gave bond, so spamming hugs doesn't max it out. */
+  private bondCooldown = new Map<string, number>();
+  /** Server modules (market, NPC memory, crime) and the event bus they share (ARCHITECTURE.md §4). */
+  readonly bus = new EventBus();
+  readonly modules = new ModuleRegistry();
+  systems!: Systems;
+  /** Hand-holding or carrying in progress (not persisted). */
+  private link: LinkState | null = null;
+
+  private endLink() {
+    this.link = null;
+    this.broadcast({ t: 'link', link: null });
+  }
 
   constructor(private store: WorldStore) {
     const saved = store.load();
     this.clock = new WorldClock(saved?.gameMinutes ?? START_GAME_MINUTES);
     this.lastGameMinutes = this.clock.gameMinutes;
     this.players = saved?.players ?? {};
+    this.shared = normalizeShared(saved?.shared);
     for (const a of ACCOUNTS) {
-      this.players[a.id] = this.players[a.id] ? normalizeSave(this.players[a.id]) : newSave(a.id, [...this.places.spawn] as Vec3);
+      this.players[a.id] = this.players[a.id] ? normalizeSave(this.players[a.id]) : this.freshSave(a.id);
     }
     this.life = new Life(
       {
@@ -63,15 +86,48 @@ export class World {
           this.players[id].position = p;
           this.sendTo(id, { t: 'teleport', p });
         },
+        shared: () => this.shared,
+        sharedChanged: (fields) => this.pushShared(fields),
+        lookChanged: (id) => this.broadcast({ t: 'presence', player: this.publicInfo(id) }),
+        modules: this.modules,
+        emit: (e) => this.bus.emit(e),
+        shopRefuses: (pid, shop) => this.systems?.shopRefuses(pid, shop) ?? null,
+        priceFactor: (pid, shop) => this.systems?.priceFactor(pid, shop) ?? 1,
       },
       this.places,
     );
+    this.systems = createSystems({
+      players: this.players, places: this.places, life: this.life, bus: this.bus, modules: this.modules,
+      online: (id) => this.sessions.has(id),
+      onlineIds: () => [...this.sessions.keys()],
+      gameMinutes: () => this.clock.gameMinutes,
+      partnerOf: (id) => this.partnerOf(id),
+      notify: (id, text, kind) => this.sendTo(id, { t: 'notify', text, kind }),
+      dirty: (id) => this.dirtyPlayers.add(id),
+      teleport: (id, p) => {
+        this.players[id].position = p;
+        this.sendTo(id, { t: 'teleport', p });
+      },
+      shared: () => this.shared,
+      sharedChanged: (fields) => this.pushShared(fields),
+      send: (id, msg) => this.sendTo(id, msg),
+      broadcast: (msg) => this.broadcast(msg),
+    }, saved);
     this.updateRunning();
+  }
+
+  /** Sarang steps off at Dadar; Anna's train from Kochi pulls into CSMT. */
+  private freshSave(id: string) {
+    const csmt = this.places.get('csmt_platform');
+    const spawn: Vec3 = id === 'anna' && csmt ? [csmt.x, (csmt.y ?? 0) + 0.5, csmt.z] : ([...this.places.spawn] as Vec3);
+    const s = newSave(id, spawn);
+    if (id !== 'anna' || !csmt) s.flags.arrived = true;
+    return s;
   }
 
   publicInfo(id: string): PlayerPublic {
     const a = ACCOUNTS.find((x) => x.id === id)!;
-    return { id, displayName: a.displayName, gender: a.gender, online: this.sessions.has(id) };
+    return { id, displayName: a.displayName, gender: a.gender, online: this.sessions.has(id), look: this.players[id]?.look ?? null };
   }
 
   snap(id: string): PlayerSnap {
@@ -107,10 +163,12 @@ export class World {
       snaps: online.filter((o) => o !== id).map((o) => this.snap(o)),
       clock: this.clock.state(),
       partnerSave: this.partnerView(partner),
+      shared: { ...this.shared, messages: this.shared.messages.slice(-150) },
     });
     this.broadcast({ t: 'presence', player: this.publicInfo(id) }, id);
     this.broadcast({ t: 'clock', clock: this.clock.state() });
     this.life.refreshQuests(id);
+    this.modules.joined(id);
     console.log(`[world] ${id} joined (${online.length} online)`);
   }
 
@@ -118,6 +176,7 @@ export class World {
     const s = this.sessions.get(id);
     if (!s || s.socket !== socket) return;
     this.sessions.delete(id);
+    if (this.link) this.endLink();
     const p = this.players[id];
     p.lastSeen = Date.now();
     p.sleeping = false;
@@ -163,10 +222,116 @@ export class World {
         if (text) this.broadcast({ t: 'chat', from: id, text, at: this.clock.gameMinutes });
         break;
       }
+      case 'dm': {
+        const text = String(msg.text ?? '').slice(0, 500).trim();
+        if (!text) return;
+        const last = this.shared.messages[this.shared.messages.length - 1];
+        const m = { id: (last?.id ?? 0) + 1, from: id, text, at: Date.now(), gm: Math.round(this.clock.gameMinutes) };
+        this.shared.messages.push(m);
+        if (this.shared.messages.length > 400) this.shared.messages.splice(0, this.shared.messages.length - 400);
+        this.shared.readUpTo[id] = m.id;
+        this.broadcast({ t: 'dm', msg: m });
+        this.dirtyWorld = true;
+        break;
+      }
+      case 'dm_read': {
+        const upTo = Number(msg.upTo);
+        if (Number.isFinite(upTo) && upTo > (this.shared.readUpTo[id] ?? 0)) {
+          this.shared.readUpTo[id] = upTo;
+          this.pushShared(['readUpTo']);
+        }
+        break;
+      }
+      case 'call': {
+        // Voice calls are peer-to-peer (WebRTC); the server only relays ringing and connection setup.
+        const partner = this.partnerOf(id);
+        if (!this.sessions.has(partner)) {
+          if (msg.op === 'ring') send(session.socket, { t: 'call', from: partner, op: 'decline', data: 'offline' });
+          return;
+        }
+        if (!['ring', 'accept', 'decline', 'end', 'signal'].includes(msg.op)) return;
+        if (msg.op === 'signal' && JSON.stringify(msg.data ?? null).length > 20_000) return;
+        this.sendTo(partner, { t: 'call', from: id, op: msg.op, data: msg.data });
+        break;
+      }
+      case 'emote':
+        this.emote(id, msg.op, String(msg.kind ?? ''));
+        break;
+      case 'link':
+        if (msg.op === 'end' && this.link && (this.link.leader === id || this.link.follower === id)) this.endLink();
+        break;
+      case 'market_history':
+        this.modules.message(id, msg);
+        break;
+      case 'sync':
+        this.modules.joined(id);
+        break;
       case 'ping':
         send(session.socket, { t: 'pong', c: msg.c, s: Date.now() });
         break;
     }
+  }
+
+  private partnerOf(id: string) {
+    return ACCOUNTS.find((a) => a.id !== id)!.id;
+  }
+
+  /** Player-to-player interactions: ask -> partner accepts -> both clients play it in sync. */
+  private emote(id: string, op: string, kind: string) {
+    const def = INTERACTION_BY_ID[kind];
+    if (!def) return;
+    const partner = this.partnerOf(id);
+    const me = this.players[id], other = this.players[partner];
+    const near = this.sessions.has(partner) && Math.hypot(me.position[0] - other.position[0], me.position[2] - other.position[2]) < 6;
+    if (op === 'ask') {
+      if (stageIndex(this.shared.stage) < stageIndex(def.stage)) return this.sendTo(id, { t: 'notify', text: 'Not at that stage of your relationship yet.', kind: 'info' });
+      if (kind === 'askout' && this.shared.bond < 60) return this.sendTo(id, { t: 'notify', text: 'Spend more time together first.', kind: 'info' });
+      if (!def.ask) return this.playEmote(id, kind);
+      if (!near) return this.sendTo(id, { t: 'notify', text: 'Get closer first.', kind: 'info' });
+      this.sendTo(partner, { t: 'emote', from: id, op: 'ask', kind });
+    } else if (op === 'accept') {
+      // The partner (who asked) is the initiator; `id` is accepting.
+      if (!near) return;
+      if (kind === 'hold' || kind === 'carry') {
+        // A link, not a timed gesture: the asker leads (or carries) until someone lets go.
+        this.link = { leader: partner, follower: id, kind };
+        this.broadcast({ t: 'link', link: this.link });
+        this.playEmote(partner, kind, false);
+        return;
+      }
+      this.playEmote(partner, kind);
+    } else if (op === 'decline') {
+      this.sendTo(partner, { t: 'emote', from: id, op: 'decline', kind });
+    }
+  }
+
+  private playEmote(initiator: string, kind: string, animate = true) {
+    const def = INTERACTION_BY_ID[kind];
+    const p = this.players[initiator];
+    if (animate) this.broadcast({ t: 'emote', from: initiator, op: 'play', kind, at: { p: p.position, r: p.yaw } });
+    const gm = this.clock.gameMinutes;
+    if (def.bond > 0 && gm - (this.bondCooldown.get(kind) ?? -1e9) > 60) {
+      this.bondCooldown.set(kind, gm);
+      this.shared.bond = Math.min(100, this.shared.bond + def.bond);
+      const fields: (keyof SharedState)[] = ['bond'];
+      // Bond alone carries you to close friends; dating needs asking out, engagement needs a ring.
+      if (this.shared.stage === 'strangers' && this.shared.bond >= 10) this.shared.stage = 'friends';
+      if (this.shared.stage === 'friends' && this.shared.bond >= 40) this.shared.stage = 'close';
+      if (kind === 'askout' && this.shared.stage === 'close') {
+        this.shared.stage = 'dating';
+        for (const a of ACCOUNTS) this.sendTo(a.id, { t: 'notify', text: '💞 Sarang and Anna are now dating!', kind: 'quest' });
+      }
+      fields.push('stage');
+      this.pushShared(fields);
+    }
+  }
+
+  /** Sends both players the changed parts of the shared state. */
+  pushShared(fields: (keyof SharedState)[]) {
+    const part: Partial<SharedState> = {};
+    for (const f of fields) (part as any)[f] = this.shared[f];
+    this.broadcast({ t: 'shared', shared: part });
+    this.dirtyWorld = true;
   }
 
   /** Development-only cheats for testing: /time 18:30, /money 5000, /day 5, /need hunger 10, /flag x, /reset */
@@ -190,9 +355,15 @@ export class World {
     else if (cmd === 'quest') {
       // "/quest done p1_platform" or "/quest step p2_room 1"
       if (a === 'done' && b) p.quests[b] = { step: 999, done: true, startedAt: this.clock.gameMinutes };
+    } else if (cmd === 'bond') {
+      this.shared.bond = Math.max(0, Math.min(100, Number(a) || 0));
+      if (b) this.shared.stage = b as SharedState['stage'];
+      this.pushShared(['bond', 'stage']);
+    } else if (this.systems.dev(id, cmd, a, b)) {
+      // market / memory / crime cheats
     } else if (cmd === 'reset') {
-      this.players[id] = newSave(id, [...this.places.spawn] as Vec3);
-      this.sendTo(id, { t: 'teleport', p: [...this.places.spawn] as Vec3 });
+      this.players[id] = this.freshSave(id);
+      this.sendTo(id, { t: 'teleport', p: this.players[id].position });
     } else return;
     this.lastGameMinutes = this.clock.gameMinutes;
     this.broadcast({ t: 'clock', clock: this.clock.state() });
@@ -224,6 +395,7 @@ export class World {
           this.sendTo(id, { t: 'notify', text: 'Good morning! You woke up refreshed.', kind: 'info' });
         }
       }
+      this.modules.tick(dGame);
       this.updateSleepRate();
       for (const id of this.dirtyPlayers) this.flushPlayer(id);
     }
@@ -257,7 +429,7 @@ export class World {
   }
 
   persist() {
-    const save: WorldSave = { version: 1, gameMinutes: this.clock.gameMinutes, players: this.players };
+    const save: WorldSave = { version: 1, gameMinutes: this.clock.gameMinutes, players: this.players, shared: this.shared, ...this.systems.save() };
     this.store.save(save);
     this.dirtyWorld = false;
   }

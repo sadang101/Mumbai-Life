@@ -16,8 +16,8 @@ export interface Quality {
 
 export const QUALITY: Record<Quality['name'], Quality> = {
   high: { name: 'high', pixelRatio: 2, antialias: true, shadowMapSize: 4096, chunkRadius: 3, detailDistance: 520, bloom: true, crowdNear: 40, crowdFar: 400 },
-  medium: { name: 'medium', pixelRatio: 1.5, antialias: true, shadowMapSize: 2048, chunkRadius: 2, detailDistance: 380, bloom: false, crowdNear: 24, crowdFar: 250 },
-  low: { name: 'low', pixelRatio: 1, antialias: false, shadowMapSize: 0, chunkRadius: 2, detailDistance: 260, bloom: false, crowdNear: 12, crowdFar: 120 },
+  medium: { name: 'medium', pixelRatio: 1.75, antialias: true, shadowMapSize: 2048, chunkRadius: 2, detailDistance: 380, bloom: false, crowdNear: 24, crowdFar: 250 },
+  low: { name: 'low', pixelRatio: 1.5, antialias: true, shadowMapSize: 0, chunkRadius: 2, detailDistance: 260, bloom: false, crowdNear: 12, crowdFar: 120 },
 };
 
 export function autoQuality(): Quality['name'] {

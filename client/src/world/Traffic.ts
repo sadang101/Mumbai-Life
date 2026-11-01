@@ -37,6 +37,13 @@ export class Traffic {
   private meshes = new Map<VehicleKind, { slot: Slot; mesh: THREE.InstancedMesh }[]>();
   private tmp = new THREE.Matrix4();
   private q = new THREE.Quaternion();
+  // Reused every frame (no per-frame allocation, PRINCIPLES.md A3).
+  private byLane = new Map<number, Agent[]>();
+  private lanePool: Agent[][] = [];
+  private pos = { x: 0, z: 0, yaw: 0 };
+  private vPos = new THREE.Vector3();
+  private vOne = new THREE.Vector3(1, 1, 1);
+  private counts = new Map<VehicleKind, number>();
   private spawnTimer = 0;
   /** Things vehicles must not drive into (player, partner, NPCs). */
   obstacles: () => THREE.Vector3[] = () => [];
@@ -100,20 +107,25 @@ export class Traffic {
       this.spawn(focus, startup ? 30 : 160, 380);
     }
     const obstacles = this.obstacles();
-    const pos = { x: 0, z: 0, yaw: 0 };
-    // Group by lane for car-following
-    const byLane = new Map<string, Agent[]>();
+    const pos = this.pos;
+    // Group by lane for car-following (numeric key: edge * 2 + direction)
+    const byLane = this.byLane;
+    for (const l of byLane.values()) {
+      l.length = 0;
+      this.lanePool.push(l);
+    }
+    byLane.clear();
     for (const a of this.agents) {
-      const k = `${a.lane.edge}:${a.lane.fwd}`;
+      const k = a.lane.edge * 2 + (a.lane.fwd ? 1 : 0);
       let l = byLane.get(k);
-      if (!l) byLane.set(k, (l = []));
+      if (!l) byLane.set(k, (l = this.lanePool.pop() ?? []));
       l.push(a);
     }
     for (const a of this.agents) {
       const model = vehicleModels()[a.kind];
       let target = a.cruise;
       // Queue behind the vehicle ahead in the same lane
-      for (const o of byLane.get(`${a.lane.edge}:${a.lane.fwd}`) ?? []) {
+      for (const o of byLane.get(a.lane.edge * 2 + (a.lane.fwd ? 1 : 0)) ?? []) {
         if (o === a) continue;
         const gap = o.s - a.s;
         if (gap > 0 && gap < 22) target = Math.min(target, Math.max(0, (gap - model.length - 2.5) * 0.8));
@@ -147,15 +159,19 @@ export class Traffic {
       a.z = pos.z;
       if (Math.hypot(a.x - focus.x, a.z - focus.z) > 460) a.alive = false;
     }
-    this.agents = this.agents.filter((a) => a.alive);
+    // Remove dead agents in place
+    let w = 0;
+    for (const a of this.agents) if (a.alive) this.agents[w++] = a;
+    this.agents.length = w;
 
     // Write instances
-    const counts = new Map<VehicleKind, number>();
+    const counts = this.counts;
+    counts.clear();
     for (const a of this.agents) {
       const i = counts.get(a.kind) ?? 0;
       counts.set(a.kind, i + 1);
       this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a.yaw);
-      this.tmp.compose(new THREE.Vector3(a.x, 0.04, a.z), this.q, new THREE.Vector3(1, 1, 1));
+      this.tmp.compose(this.vPos.set(a.x, 0.04, a.z), this.q, this.vOne);
       for (const { slot, mesh } of this.meshes.get(a.kind)!) {
         mesh.setMatrixAt(i, this.tmp);
         if (slot === 'paint') mesh.setColorAt(i, a.color);

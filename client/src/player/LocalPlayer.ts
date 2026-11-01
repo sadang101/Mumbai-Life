@@ -13,7 +13,11 @@ const RADIUS = 0.32;
 
 /** The player you control: kinematic capsule + character model. */
 export class LocalPlayer {
+  /** Simulated feet position (fixed steps). */
   readonly position = new THREE.Vector3();
+  /** Position at the previous step, and the interpolated position the character and camera use. */
+  readonly prevPosition = new THREE.Vector3();
+  readonly renderPosition = new THREE.Vector3();
   yaw = 0;
   anim: AnimState = 'idle';
   speed = 0;
@@ -27,8 +31,11 @@ export class LocalPlayer {
   private lastSafe = new THREE.Vector3();
   private velocity = new THREE.Vector3();
   onMessage?: (text: string) => void;
+  /** Walking speed multiplier and no-running flag (e.g. while carrying someone). */
+  speedScale = 1;
+  noRun = false;
 
-  constructor(private physics: Physics, readonly character: AnimatedCharacter, start: THREE.Vector3, yaw: number) {
+  constructor(private physics: Physics, public character: AnimatedCharacter, start: THREE.Vector3, yaw: number) {
     const R = physics.R;
     this.halfHeight = this.character.height / 2 - RADIUS;
     this.body = physics.world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(start.x, start.y + 1, start.z));
@@ -44,10 +51,28 @@ export class LocalPlayer {
     this.lastSafe.copy(this.position);
   }
 
+  /** Swaps the visible body (new outfit) and returns the old one for disposal. */
+  setCharacter(c: AnimatedCharacter) {
+    const old = this.character;
+    c.root.position.copy(old.root.position);
+    c.root.rotation.y = old.root.rotation.y;
+    old.root.parent?.add(c.root);
+    old.root.removeFromParent();
+    this.character = c;
+    return old;
+  }
+
   private syncFromBody() {
     const t = this.body.translation();
     // position = feet
     this.position.set(t.x, t.y - this.halfHeight - RADIUS, t.z);
+    this.snapRender();
+  }
+
+  /** Jumps (teleport, carry, follow) must not interpolate across the gap. */
+  private snapRender() {
+    this.prevPosition.copy(this.position);
+    this.renderPosition.copy(this.position);
   }
 
   teleport(p: THREE.Vector3) {
@@ -62,6 +87,7 @@ export class LocalPlayer {
     const y = feet.y + this.halfHeight + RADIUS;
     this.body.setNextKinematicTranslation({ x: feet.x, y, z: feet.z });
     this.position.copy(feet);
+    this.snapRender();
     this.lastSafe.copy(feet);
     this.velocity.set(0, 0, 0);
     this.vy = 0;
@@ -75,11 +101,52 @@ export class LocalPlayer {
     this.character.root.rotation.y = yaw;
   }
 
-  /** cameraYaw: direction the camera looks (radians); faceCamera: first-person mode. */
+  /**
+   * Led by the partner (holding hands, being carried): the body is placed, not walked. Plays walking
+   * at the leader's speed; `tilt` leans the whole body back (carried), about its own side axis.
+   */
+  follow(dt: number, feet: THREE.Vector3, yaw: number, speed: number, tilt = 0) {
+    this.body.setNextKinematicTranslation({ x: feet.x, y: feet.y + this.halfHeight + RADIUS, z: feet.z });
+    this.position.copy(feet);
+    this.snapRender();
+    if (!tilt) this.lastSafe.copy(feet);
+    this.velocity.set(0, 0, 0);
+    this.vy = 0;
+    this.yaw = yaw;
+    this.speed = tilt ? 0 : speed;
+    this.anim = tilt ? 'idle' : speed > 3.6 ? 'run' : speed > 0.4 ? 'walk' : 'idle';
+    this.character.setAnim(this.anim);
+    this.character.update(dt, this.speed);
+    const r = this.character.root;
+    r.position.copy(feet);
+    r.rotation.order = 'YXZ';
+    r.rotation.set(tilt, yaw, 0);
+  }
+
+  /** One simulate step plus present (callers without a fixed-step loop). */
   update(dt: number, input: Input, cameraYaw: number, faceCamera: boolean) {
+    this.simulate(dt, input, cameraYaw, faceCamera);
+    this.present(1, dt);
+  }
+
+  /**
+   * Draws the character between the last two simulation steps (PRINCIPLES.md A5), so 60 Hz movement
+   * looks smooth at any refresh rate, and advances the animation by the real frame time.
+   */
+  present(alpha: number, frameDt: number) {
+    this.renderPosition.lerpVectors(this.prevPosition, this.position, alpha);
+    this.character.setAnim(this.anim);
+    this.character.update(frameDt, this.speed);
+    this.character.root.position.copy(this.renderPosition);
+    this.character.root.rotation.y = this.yaw;
+  }
+
+  /** One fixed simulation step. cameraYaw: direction the camera looks (radians); faceCamera: first-person. */
+  simulate(dt: number, input: Input, cameraYaw: number, faceCamera: boolean) {
+    this.prevPosition.copy(this.position);
     const { x, y } = input.move;
     const moving = Math.hypot(x, y) > 0.05;
-    const target = moving ? (input.run ? RUN : WALK) * Math.min(1, Math.hypot(x, y) * 1.2) : 0;
+    const target = moving ? (input.run && !this.noRun ? RUN : WALK) * Math.min(1, Math.hypot(x, y) * 1.2) * this.speedScale : 0;
 
     // Camera-relative direction. Camera forward = (sin yaw, 0, cos yaw).
     const fx = Math.sin(cameraYaw), fz = Math.cos(cameraYaw);
@@ -132,9 +199,5 @@ export class LocalPlayer {
     }
 
     this.anim = !this.grounded ? (this.vy > 0 ? 'jump' : 'fall') : this.speed > 3.6 ? 'run' : this.speed > 0.4 ? 'walk' : 'idle';
-    this.character.setAnim(this.anim);
-    this.character.update(dt, this.speed);
-    this.character.root.position.copy(this.position);
-    this.character.root.rotation.y = this.yaw;
   }
 }

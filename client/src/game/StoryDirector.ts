@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
-  JOB_BY_ID, NPCS, SHOP_STOCK, dialogueFor, fillText, toGameTime,
-  type DialogueDef, type NpcDef, type StepDef,
+  JOB_BY_ID, NPCS, SHOP_STOCK, dialogueFor, fillText, stageIndex, toGameTime,
+  type CondContext, type DialogueDef, type NpcDef, type StepDef,
 } from '@ml/shared';
 import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
 import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
@@ -213,11 +213,19 @@ export class StoryDirector {
     const partnerPos = npcId === 'partner' ? this.host.partnerPos() : null;
     const target = npc ? npc.body.root.position.clone() : partnerPos;
     if (target && !d.phone) this.host.focusCamera(target);
+    const conds: CondContext = {
+      view: this.state.memoryView,
+      flags: this.state.save.flags,
+      stage: this.state.shared.stage,
+      stageIndex,
+      factions: this.state.save.rep?.factions ?? {},
+    };
     const result = await this.dialogue.play(d, {
       me: this.host.me,
       meName: this.host.meName,
       partnerName: this.host.partnerName,
       funds: () => this.state.save.money + this.state.save.bank,
+      conds,
       onLine: (line) => {
         if (!npc) return;
         if (line.s === npcId && line.anim) npc.body.setAction(line.anim as ActionName);
@@ -230,7 +238,7 @@ export class StoryDirector {
     this.host.setInputEnabled(true);
     this.talking = false;
     if (report) {
-      await this.state.act({ k: 'story', ev: { k: 'talk', npc: npcId ?? 'phone', dialogue: d.id.split('@')[0], choices: result.choices, money: result.money } }, true);
+      await this.state.act({ k: 'story', ev: { k: 'talk', npc: npcId ?? 'phone', dialogue: d.id.split('@')[0], choices: result.choices, money: result.money, mem: result.mem } }, true);
     }
   }
 

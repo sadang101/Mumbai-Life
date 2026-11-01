@@ -1,0 +1,54 @@
+import type { CrimeKind, FlagValue, MemEffect } from '@ml/shared';
+
+/**
+ * Everything meaningful that happens in the world, emitted once on the server. Systems (NPC memory,
+ * reputation, crime, missions, market) subscribe instead of calling each other (ARCHITECTURE.md §4).
+ */
+export type GameEvent =
+  | { k: 'bought'; who: string; item: string; shop?: string; price: number }
+  /** Money paid to an NPC or institution (hafta, bribes, rent, fines, bail). */
+  | { k: 'paid'; who: string; to: string; amount: number; tip?: boolean }
+  | { k: 'talked'; who: string; npc: string; dialogue: string; choices: Record<string, FlagValue>; mem?: MemEffect[] }
+  | { k: 'helped'; who: string; npc: string; how: string; hood?: string }
+  | { k: 'insulted'; who: string; npc: string }
+  | { k: 'crime'; who: string; crime: CrimeKind; place: { x: number; z: number }; witnesses: string[]; hood?: string; seen: boolean }
+  | { k: 'arrested' | 'released'; who: string }
+  | { k: 'job_task'; who: string; job: string; quality: number }
+  | { k: 'interaction'; who: string; partner: string; kind: string }
+  /** A quest step completed; `step` equals the step count when the whole quest is done. */
+  | { k: 'story'; who: string; quest: string; step: number }
+  | { k: 'market_trade'; who: string; symbol: string; side: 'buy' | 'sell'; value: number; tip?: string };
+
+type Listener = (e: GameEvent) => void;
+
+export class EventBus {
+  private listeners: Listener[] = [];
+  /** Guards against an event handler emitting events that loop forever. */
+  private depth = 0;
+
+  on(l: Listener) {
+    this.listeners.push(l);
+    return () => {
+      this.listeners = this.listeners.filter((x) => x !== l);
+    };
+  }
+
+  emit(e: GameEvent) {
+    if (this.depth > 8) {
+      console.warn('[events] dropped (too deep)', e.k);
+      return;
+    }
+    this.depth++;
+    try {
+      for (const l of this.listeners) {
+        try {
+          l(e);
+        } catch (err) {
+          console.error('[events] listener failed on', e.k, err);
+        }
+      }
+    } finally {
+      this.depth--;
+    }
+  }
+}

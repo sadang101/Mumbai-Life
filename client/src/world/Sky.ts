@@ -19,7 +19,7 @@ export class DayNight {
   night = 0;
 
   private fog: THREE.FogExp2;
-  private dayFog = new THREE.Color(0xc9d3d6);
+  private dayFog = new THREE.Color(0xbfcbd3);
   private duskFog = new THREE.Color(0xd09a7a);
   private nightFog = new THREE.Color(0x0b1220);
 
@@ -45,7 +45,7 @@ export class DayNight {
     }
     scene.add(this.sun, this.sun.target, this.hemi);
 
-    this.fog = new THREE.FogExp2(this.dayFog.getHex(), 0.0016);
+    this.fog = new THREE.FogExp2(this.dayFog.getHex(), 0.0011);
     scene.fog = this.fog;
 
     // Stars: a sphere of points that fades in at night.
@@ -90,10 +90,11 @@ export class DayNight {
     this.sun.target.position.copy(focus);
     this.sun.color.setRGB(1, 0.75 + 0.25 * smooth(0, 0.35, e), 0.55 + 0.45 * smooth(0, 0.4, e));
     if (e <= -0.05) this.sun.color.setRGB(0.55, 0.65, 0.95);
-    this.sun.intensity = e > -0.05 ? 3.2 * day : 0.25 * this.night;
+    // Strong sun against a softer sky fill gives readable shadows and form in daylight.
+    this.sun.intensity = e > -0.05 ? 4.4 * day : 0.25 * this.night;
 
     // At night the sky light becomes the city's orange sodium-lamp glow
-    this.hemi.intensity = 0.75 + 1.25 * day;
+    this.hemi.intensity = 0.75 + 0.6 * day;
     const n = this.night;
     this.hemi.color.setRGB(0.55 + 0.2 * day + 0.25 * n, 0.62 + 0.22 * day + 0.02 * n, 0.85 + 0.1 * day - 0.35 * n);
     this.hemi.groundColor.setRGB(0.25 + 0.17 * day + 0.25 * n, 0.22 + 0.13 * day + 0.1 * n, 0.2 + 0.07 * day);

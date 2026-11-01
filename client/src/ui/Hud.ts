@@ -9,6 +9,8 @@ export interface MarkerInfo {
   color: string;
   /** Small dot without an off-screen indicator (shops). */
   small?: boolean;
+  /** Name shown next to the marker on the Mindicator map. */
+  label?: string;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, html?: string) => {
@@ -33,6 +35,7 @@ export class Hud {
   private hintEl: HTMLElement;
   readonly crosshair: HTMLElement;
   private baked: ReturnType<MapRenderer['bake']>;
+  private last = { x: Infinity, z: 0, h: 0, yaw: 0, t: 0 };
   onChat?: (text: string) => void;
   onChatOpenChange?: (open: boolean) => void;
 
@@ -137,6 +140,11 @@ export class Hud {
 
   /** Rotating minimap centred on the player; heading = camera yaw. */
   drawMinimap(me: MarkerInfo, others: MarkerInfo[], heading: number, areaName: string) {
+    // Dirty flag (PRINCIPLES.md B8): redraw when we moved or turned, or every 150 ms for moving markers.
+    const now = performance.now();
+    const moved = Math.abs(me.x - this.last.x) + Math.abs(me.z - this.last.z) > 0.3 || Math.abs(heading - this.last.h) > 0.01 || Math.abs(me.yaw - this.last.yaw) > 0.05;
+    if (!moved && now - this.last.t < 150) return;
+    this.last.x = me.x; this.last.z = me.z; this.last.h = heading; this.last.yaw = me.yaw; this.last.t = now;
     const ctx = this.miniCtx;
     const S = this.mini.width;
     const metresAcross = 380;

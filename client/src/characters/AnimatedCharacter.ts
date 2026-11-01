@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AnimState } from '@ml/shared';
+import type { AnimState, Look } from '@ml/shared';
 import type { AvatarLibrary, ClipInfo } from './AvatarLibrary.ts';
 
 /** Locomotion + one-shot/looping action layer on top of a Rocketbox avatar. */
@@ -8,6 +8,82 @@ export type ActionName =
   | 'drink' | 'wave' | 'cheer' | 'dance' | 'crouch' | 'look_around' | 'waiting' | 'work' | 'knock' | 'shrug' | 'idle2';
 
 const LOCO = ['idle', 'walk', 'run'] as const;
+
+/** Procedural upper-body poses for player interactions (the clip library has no hug or high-five). */
+export type PoseName = 'hug' | 'highfive' | 'kiss' | 'hold' | 'hold_l' | 'namaste' | 'carry' | 'carried' | 'give' | 'receive';
+
+type Axis = 'x' | 'y' | 'z';
+/**
+ * Bone -> rotations (radians) in the bone's local frame, applied on top of the animation. Solved
+ * numerically against hand/elbow targets. Biped axes: upper arm z- swings forward, y abducts (right +,
+ * left -); forearm y bends the elbow inward (right -, left +); spine z bends forward, y leans sideways.
+ */
+export const POSES: Record<PoseName, Record<string, [Axis, number][]>> = {
+  hug: {
+    Bip01_R_UpperArm: [['y', 0.11], ['z', -1.2]],
+    Bip01_R_Forearm: [['y', -0.96], ['z', -0.3]],
+    Bip01_L_UpperArm: [['y', 0.09], ['z', -1.11]],
+    Bip01_L_Forearm: [['y', 0.84], ['z', -0.1]],
+    Bip01_Spine1: [['z', 0.08]],
+    Bip01_Head: [['y', 0.22]],
+  },
+  kiss: {
+    Bip01_R_UpperArm: [['y', -0.44], ['z', -0.6]],
+    Bip01_R_Forearm: [['y', -0.31]],
+    Bip01_L_UpperArm: [['y', 0.6], ['z', -0.6]],
+    Bip01_Spine1: [['z', 0.12]],
+    Bip01_Neck: [['y', 0.15]],
+    Bip01_Head: [['z', 0.12], ['y', 0.15]],
+  },
+  highfive: {
+    Bip01_R_UpperArm: [['y', 1.2], ['z', -1.2]],
+    Bip01_R_Forearm: [['y', 1.34]],
+  },
+  hold: {
+    Bip01_R_UpperArm: [['y', 0.05], ['z', -0.05]],
+    Bip01_R_Forearm: [['y', 0.28], ['z', -0.11]],
+  },
+  hold_l: {
+    Bip01_L_UpperArm: [['y', -0.05], ['z', -0.05]],
+    Bip01_L_Forearm: [['y', -0.28], ['z', -0.11]],
+  },
+  namaste: {
+    Bip01_R_UpperArm: [['y', 0.12], ['z', -0.48]],
+    Bip01_R_Forearm: [['y', -1.67], ['z', -0.92]],
+    Bip01_L_UpperArm: [['y', -0.01], ['z', -0.41]],
+    Bip01_L_Forearm: [['y', 1.61], ['z', -1.01]],
+    Bip01_Head: [['z', 0.18]],
+  },
+  // Carrying someone in your arms: both arms forward and under, leaning back a little.
+  carry: {
+    Bip01_R_UpperArm: [['y', 0.3], ['z', -1.1]],
+    Bip01_R_Forearm: [['y', -0.75]],
+    Bip01_L_UpperArm: [['y', -0.3], ['z', -1.1]],
+    Bip01_L_Forearm: [['y', 0.75]],
+    Bip01_Spine1: [['z', -0.1]],
+  },
+  // Being carried: an arm around the carrier's neck, knees bent over their arm.
+  carried: {
+    Bip01_R_UpperArm: [['y', 0.7], ['z', -1.5]],
+    Bip01_R_Forearm: [['y', -1.1]],
+    Bip01_L_UpperArm: [['z', -0.7]],
+    Bip01_L_Forearm: [['y', 0.9]],
+    Bip01_L_Thigh: [['z', 1.4]],
+    Bip01_R_Thigh: [['z', 1.4]],
+    Bip01_L_Calf: [['z', -1.45]],
+    Bip01_R_Calf: [['z', -1.45]],
+    Bip01_Spine1: [['z', 0.25]],
+  },
+  // Handing something over: right arm extended at chest height.
+  give: {
+    Bip01_R_UpperArm: [['y', 0.12], ['z', -1.2]],
+    Bip01_R_Forearm: [['y', -0.25]],
+  },
+  receive: {
+    Bip01_R_UpperArm: [['y', 0.18], ['z', -1.05]],
+    Bip01_R_Forearm: [['y', -0.4]],
+  },
+};
 
 /**
  * A rigged, animated person. Same public surface the game used for the placeholder body
@@ -27,10 +103,26 @@ export class AnimatedCharacter {
   private air = 0;
   private bones: Record<string, THREE.Bone | undefined> = {};
   private headMats: THREE.Material[] = [];
+  private pose: PoseName | null = null;
+  private poseWeight = 0;
+  private lastPose: PoseName | null = null;
+  private prevYaw: number | null = null;
+  private lean = 0;
+  /** World point the head turns towards (null = look ahead). */
+  lookTarget: THREE.Vector3 | null = null;
+  private look = new THREE.Vector2();
+  private idleTime = 0;
+  private fidget = 0;
 
   static async create(lib: AvatarLibrary, id: string, ownMaterials = false) {
     const model = await lib.instance(id, ownMaterials);
     return new AnimatedCharacter(lib, id, model);
+  }
+
+  /** A player character built from their chosen face, outfit and colours. */
+  static async fromLook(lib: AvatarLibrary, look: Look) {
+    const model = await lib.composite(look);
+    return new AnimatedCharacter(lib, look.outfit, model);
   }
 
   private constructor(private lib: AvatarLibrary, readonly avatarId: string, model: THREE.Object3D) {
@@ -91,6 +183,19 @@ export class AnimatedCharacter {
     return this.extra?.name ?? null;
   }
 
+  /** Holds a procedural upper-body pose (null to release). Blends in and out. */
+  setPose(p: PoseName | null) {
+    this.pose = p;
+    if (p) this.lastPose = p;
+  }
+
+  /** World position of a bone (e.g. 'Bip01_R_Hand'); falls back to chest height. */
+  boneWorld(name: string, out: THREE.Vector3) {
+    const b = this.bones[name];
+    if (b) return b.getWorldPosition(out);
+    return out.copy(this.root.position).setY(this.root.position.y + this.height * 0.7);
+  }
+
   setFirstPerson(on: boolean) {
     for (const m of this.headMats) m.visible = !on;
   }
@@ -124,8 +229,69 @@ export class AnimatedCharacter {
     if (walk) walk.action.timeScale = moving ? THREE.MathUtils.clamp(speed / walkSpeed, 0.6, 1.8) : 1;
     if (run) run.action.timeScale = inAir ? 0.15 : moving ? THREE.MathUtils.clamp(speed / runSpeed, 0.7, 1.6) : 1;
 
+    // Idle fidgets: after standing still for a while, glance around or shift weight once.
+    if (!moving && !inAir && !this.extra && !this.pose) {
+      this.idleTime += dt;
+      if (this.idleTime > 9 + this.fidget) {
+        this.idleTime = 0;
+        this.fidget = Math.random() * 8;
+        this.setAction(Math.random() < 0.5 ? 'look_around' : 'idle2', false);
+        setTimeout(() => {
+          if (this.extra?.name === 'look_around' || this.extra?.name === 'idle2') this.setAction(null);
+        }, 4500);
+      }
+    } else this.idleTime = 0;
+
     this.mixer.update(dt);
     if (this.air > 0.01) this.applyJumpPose(this.air);
+
+    // Lean into turns while moving (angular speed x ground speed), like a person carving a corner.
+    const yaw = this.root.rotation.y;
+    let turn = 0;
+    if (this.prevYaw != null) turn = Math.atan2(Math.sin(yaw - this.prevYaw), Math.cos(yaw - this.prevYaw)) / Math.max(dt, 1e-4);
+    this.prevYaw = yaw;
+    const leanTarget = THREE.MathUtils.clamp(-turn * Math.min(speed, 6) * 0.025, -0.22, 0.22);
+    this.lean += (leanTarget - this.lean) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(this.lean) > 0.002) this.rotateBone('Bip01_Spine', 'y', this.lean);
+
+    this.poseWeight += ((this.pose ? 1 : 0) - this.poseWeight) * (1 - Math.exp(-dt * 7));
+    const p = this.pose ?? this.lastPose;
+    if (p && this.poseWeight > 0.01) {
+      for (const [bone, rots] of Object.entries(POSES[p])) for (const [axis, angle] of rots) this.rotateBone(bone, axis, angle * this.poseWeight);
+    }
+    this.applyHeadLook(dt);
+  }
+
+  private static axes = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  private tmpQ = new THREE.Quaternion();
+
+  private rotateBone(name: string, axis: Axis, angle: number) {
+    const b = this.bones[name];
+    if (!b) return;
+    this.tmpQ.setFromAxisAngle(AnimatedCharacter.axes[axis], angle);
+    b.quaternion.multiply(this.tmpQ);
+  }
+
+  /** Turns the head (and a little of the neck) towards lookTarget, within comfortable limits. */
+  private applyHeadLook(dt: number) {
+    let yawT = 0, pitchT = 0;
+    if (this.lookTarget && !this.pose) {
+      const headY = this.root.position.y + this.height * 0.92;
+      const dx = this.lookTarget.x - this.root.position.x, dz = this.lookTarget.z - this.root.position.z;
+      const rel = Math.atan2(Math.sin(Math.atan2(dx, dz) - this.root.rotation.y), Math.cos(Math.atan2(dx, dz) - this.root.rotation.y));
+      if (Math.abs(rel) < 1.9) {
+        yawT = THREE.MathUtils.clamp(rel, -1.0, 1.0);
+        pitchT = THREE.MathUtils.clamp(Math.atan2(this.lookTarget.y - headY, Math.hypot(dx, dz)), -0.4, 0.4);
+      }
+    }
+    const k = 1 - Math.exp(-dt * 5);
+    this.look.x += (yawT - this.look.x) * k;
+    this.look.y += (pitchT - this.look.y) * k;
+    if (Math.abs(this.look.x) + Math.abs(this.look.y) < 0.003) return;
+    // Biped head/neck: local X runs up the neck, so turning is about X and nodding about Z (positive = down).
+    this.rotateBone('Bip01_Neck', 'x', this.look.x * 0.35);
+    this.rotateBone('Bip01_Head', 'x', this.look.x * 0.65);
+    this.rotateBone('Bip01_Head', 'z', -this.look.y);
   }
 
   /** Simple procedural tuck for jumps (no jump clip in the library). */

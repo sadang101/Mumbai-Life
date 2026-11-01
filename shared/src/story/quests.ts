@@ -8,8 +8,20 @@ import type { QuestDef } from './types.ts';
 export const QUESTS: QuestDef[] = [
   // ================================================================== Prologue
   {
-    id: 'p1_platform', act: 0, chapter: 'Prologue · 1', title: 'Platform Number 5', who: 'each',
+    id: 'p0_csmt', act: 0, chapter: 'Prologue · 0', title: 'The Kochi Express', who: 'anna', solo: true,
+    summary: 'Twenty-six hours on a train from Kochi, and Mumbai is louder than you imagined.',
+    steps: [
+      { k: 'talk', npc: 'porter', dialogue: 'porter_csmt', text: 'Ask the porter on the platform for directions' },
+      { k: 'buy', item: 'local_ticket', text: 'Buy a local ticket in the UTS app (phone)' },
+      { k: 'ride_train', to: 'Dadar', text: 'Take a local train to Dadar' },
+    ],
+    reward: { flags: { arrived: true }, mood: 5 },
+    outro: 'Dadar. The porter said to ask for a chai boy here.',
+  },
+  {
+    id: 'p1_platform', act: 0, chapter: 'Prologue · 1', title: 'Platform Number 5', who: 'each', solo: true,
     summary: 'You have just arrived in Mumbai with ₹500 and a bag. Find your feet.',
+    requires: { flag: 'arrived' },
     steps: [
       { k: 'talk', npc: 'chotu', dialogue: 'chotu_intro', text: 'Talk to the chai boy near the station exit' },
       { k: 'app', app: 'mindicator', text: 'Open Mindicator on your phone (press P or M)' },
@@ -18,7 +30,7 @@ export const QUESTS: QuestDef[] = [
     reward: { mood: 5 },
   },
   {
-    id: 'p2_room', act: 0, chapter: 'Prologue · 2', title: 'A Room in Shanti Niwas', who: 'each',
+    id: 'p2_room', act: 0, chapter: 'Prologue · 2', title: 'A Room in Shanti Niwas', who: 'each', solo: true,
     summary: 'Ramu Kaka runs the chawl Chotu told you about.',
     requires: { quests: ['p1_platform'] },
     steps: [
@@ -30,13 +42,13 @@ export const QUESTS: QuestDef[] = [
     outro: 'You have a home in Mumbai. Small, noisy, yours.',
   },
   {
-    id: 'p3_call_home', act: 0, chapter: 'Prologue · 3', title: 'Calling Home', who: 'sarang',
+    id: 'p3_call_home', act: 0, chapter: 'Prologue · 3', title: 'Calling Home', who: 'sarang', solo: true,
     summary: 'Aaji will be worried sick.',
     requires: { quests: ['p2_room'] },
     steps: [{ k: 'call', dialogue: 'aaji_first_call', text: 'Answer the call from Aaji' }],
   },
   {
-    id: 'p3_call_home_anna', act: 0, chapter: 'Prologue · 3', title: 'Calling Home', who: 'anna',
+    id: 'p3_call_home_anna', act: 0, chapter: 'Prologue · 3', title: 'Calling Home', who: 'anna', solo: true,
     summary: 'Papa will want to know where you are.',
     requires: { quests: ['p2_room'] },
     steps: [{ k: 'call', dialogue: 'papa_first_call', text: 'Answer the call from Papa' }],
@@ -127,8 +139,21 @@ export const QUESTS: QuestDef[] = [
       { k: 'together', place: 'terrace', radius: 10, text: 'Meet {partner} on the chawl terrace in the evening' },
       { k: 'talk', npc: 'partner', dialogue: 'terrace', text: 'Talk to {partner}' },
     ],
-    reward: { mood: 20, flags: { terrace_friends: true } },
+    reward: { mood: 20, flags: { terrace_friends: true }, stage: 'friends' },
     outro: 'Two strangers in a big city. Not strangers any more.',
+  },
+  {
+    // Curiosity lens (PRINCIPLES.md D): the first thread of the thriller, planted in Act 1.
+    id: 'a1_package', act: 1, chapter: 'Act 1 · Struggle', title: 'The Missing Package', who: 'both',
+    summary: 'A parcel with no name on it has been left at the chawl door. Someone will come looking.',
+    requires: { quests: ['a1_terrace'], day: 8, hour: [21, 24] },
+    steps: [
+      { k: 'together', place: 'chawl_gate', radius: 9, text: 'Meet {partner} at the Shanti Niwas gate' },
+      { k: 'talk', npc: 'partner', dialogue: 'package_found', text: 'Look at the parcel with {partner}' },
+      { k: 'talk', npc: 'dock_men', dialogue: 'package_men', text: 'Two men are asking for the parcel' },
+    ],
+    reward: { mood: -5, flags: { dockyard_noticed: true } },
+    outro: 'They know your faces now. Mumbai is a big city, but not that big.',
   },
   {
     id: 'a1_aaji', act: 1, chapter: 'Act 1 · Struggle', title: 'Aaji Calls', who: 'sarang',

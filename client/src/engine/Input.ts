@@ -5,6 +5,25 @@
 
 export type Action = 'jump' | 'view' | 'phone' | 'map' | 'chat' | 'escape' | 'use' | 'inventory' | 'skip';
 
+/** Line icons for the touch buttons (24x24, stroked). */
+const ICONS: Record<string, string> = {
+  view: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  inventory: '<path d="M6 9a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v11a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9.5 6V4.5a2.5 2.5 0 0 1 5 0V6"/><path d="M9 13h6v3H9z"/>',
+  run: '<path d="M5 6l6 6-6 6"/><path d="M13 6l6 6-6 6"/>',
+  jump: '<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>',
+  use: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+};
+
+/** True only for devices whose *primary* pointer is a finger; a Windows laptop with a touchscreen still counts as mouse+keyboard. */
+export function isTouchDevice() {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  return coarse && !fine;
+}
+
+const INTERACTIVE = 'button, input, select, textarea, a, label, [contenteditable], .modal, .phone, .dialogue .box, .login, .creator';
+
 export class Input {
   /** Movement intent in camera space: x = right, y = forward, each -1..1. */
   readonly move = { x: 0, y: 0 };
@@ -20,6 +39,9 @@ export class Input {
   enabled = true;
   readonly touch: boolean;
   private runToggle = false;
+  /** Mouse held on the canvas without pointer lock (lock refused, or iframe/permissions); still lets you look around. */
+  private dragging = false;
+  lockFailed = false;
 
   private joyId: number | null = null;
   private joyOrigin = { x: 0, y: 0 };
@@ -30,7 +52,7 @@ export class Input {
   private joyKnob!: HTMLElement;
 
   constructor(private canvas: HTMLCanvasElement, ui: HTMLElement) {
-    this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    this.touch = isTouchDevice();
 
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -46,18 +68,40 @@ export class Input {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
 
-    canvas.addEventListener('click', () => {
-      if (!this.touch && this.enabled && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+    // The UI layer covers the canvas, so listen on window and only skip clicks that land on real controls.
+    window.addEventListener('mousedown', (e) => {
+      if (this.touch || !this.enabled || e.button !== 0) return;
+      if ((e.target as HTMLElement | null)?.closest?.(INTERACTIVE)) return;
+      if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+    });
+    document.addEventListener('pointerlockerror', () => {
+      this.lockFailed = true;
+      console.warn('[input] pointer lock refused; falling back to drag-look');
     });
     window.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement === canvas) {
+      if (document.pointerLockElement === canvas || this.dragging) {
         this.lookDX += e.movementX;
         this.lookDY += e.movementY;
       }
     });
+    window.addEventListener('mousedown', (e) => {
+      if (this.touch || e.button !== 0 || document.pointerLockElement === canvas) return;
+      if ((e.target as HTMLElement | null)?.closest?.(INTERACTIVE)) return;
+      this.dragging = true;
+    });
+    window.addEventListener('mouseup', () => (this.dragging = false));
+    window.addEventListener('blur', () => (this.dragging = false));
     canvas.addEventListener('wheel', (e) => (this.zoomDelta += Math.sign(e.deltaY)), { passive: true });
 
     if (this.touch) this.setupTouch(ui);
+    else {
+      const bag = document.createElement('button');
+      bag.className = 'bag-btn';
+      bag.title = 'Bag (I)';
+      bag.innerHTML = '🎒';
+      bag.onclick = () => this.edges.add('inventory');
+      ui.appendChild(bag);
+    }
   }
 
   get pointerLocked() {
@@ -74,12 +118,9 @@ export class Input {
     layer.innerHTML = `
       <div class="joy"><i></i></div>
       <div class="touch-btns">
-        <button data-a="view">VIEW</button>
-        <button data-a="run">RUN</button>
-        <button data-a="phone">📱</button>
-        <button data-a="jump">JUMP</button>
-        <button data-a="inventory">BAG</button>
-        <button data-a="use">USE</button>
+        ${['view', 'phone', 'inventory', 'run', 'jump', 'use']
+          .map((a) => `<button data-a="${a}" class="${a}" aria-label="${a}"><svg viewBox="0 0 24 24">${ICONS[a]}</svg></button>`)
+          .join('')}
       </div>`;
     ui.appendChild(layer);
     this.joyEl = layer.querySelector('.joy')!;
@@ -109,8 +150,8 @@ export class Input {
           this.joyId = t.identifier;
           this.joyOrigin = { x: t.clientX, y: t.clientY };
           this.joyEl.style.display = 'block';
-          this.joyEl.style.left = `${t.clientX - 60}px`;
-          this.joyEl.style.top = `${t.clientY - 60}px`;
+          this.joyEl.style.left = `${t.clientX - 55}px`;
+          this.joyEl.style.top = `${t.clientY - 55}px`;
         } else if (this.lookId === null) {
           this.lookId = t.identifier;
           this.lookLast = { x: t.clientX, y: t.clientY };

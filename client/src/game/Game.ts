@@ -1,11 +1,15 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { N8AOPass } from 'n8ao';
+import { createGradePass } from '../world/grade.ts';
+import { FixedStep } from '../engine/FixedStep.ts';
+import { Profiler } from '../engine/Profiler.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { JOB_BY_ID, NET_SEND_HZ, formatClock, toGameTime, type PlayerPublic, type ServerMsg } from '@ml/shared';
-import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
+import { ACCOUNTS, DEFAULT_LOOK, INTERACTION_BY_ID, JOB_BY_ID, NET_SEND_HZ, formatClock, toGameTime, type Look, type PlayerPublic, type ServerMsg } from '@ml/shared';
+import { AnimatedCharacter, type ActionName, type PoseName } from '../characters/AnimatedCharacter.ts';
+import { CallManager, messagesApp, openClothes, openCreator, openInteractMenu, showAsk, type SocialContext } from '../ui/social.ts';
 import { AvatarLibrary } from '../characters/AvatarLibrary.ts';
 import { Input } from '../engine/Input.ts';
 import { Physics } from '../engine/Physics.ts';
@@ -33,6 +37,7 @@ import type { Quality } from './quality.ts';
 import { StoryDirector } from './StoryDirector.ts';
 import { Transport } from './Transport.ts';
 import { registerTransportApps } from '../ui/transportApps.ts';
+import { ClientSystems } from './Systems.ts';
 import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { Traffic } from '../world/Traffic.ts';
 import { Crowd } from '../world/Crowd.ts';
@@ -86,6 +91,8 @@ export class Game {
   private traffic!: Traffic;
   private transport!: Transport;
   private crowd!: Crowd;
+  /** Market, NPC memory, crime, police and jail (client side). */
+  private systems!: ClientSystems;
   private objMarker!: THREE.Group;
   private focusTarget: THREE.Vector3 | null = null;
   private traveling = false;
@@ -93,6 +100,22 @@ export class Game {
   private wasInside = false;
   /** Last outdoor position: chunks stay loaded around it while indoors. */
   private outdoor = new THREE.Vector3();
+  private calls!: CallManager;
+  /** Fixed-timestep accumulator and the F3 frame profiler (PRINCIPLES.md A1, B1). */
+  private fixed = new FixedStep();
+  private prof: Profiler;
+  private miniAcc = 1;
+  private miniMarkers: { me: MarkerInfo; list: MarkerInfo[] } | null = null;
+  private shopKind: Map<string, string> | null = null;
+  private social!: SocialContext;
+  /** Look currently shown on our own character (key), and the one we're building. */
+  private lookKey = '';
+  private lookBuild: Promise<void> = Promise.resolve();
+  private remoteLooks = new Map<string, string>();
+  /** Character-creator / try-on camera: orbit in front of the player. */
+  private showcase: { yaw: number; orbit?: number } | null = null;
+  /** A player interaction (hug, dance...) playing on our character until `until`. */
+  private emote: { kind: string; until: number; pose?: PoseName; action?: ActionName } | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -105,7 +128,7 @@ export class Game {
   ) {
     this.me = welcome.you;
     this.stationNames = manifest.stations;
-    this.state = new PlayerState(conn, welcome.save, welcome.partnerSave);
+    this.state = new PlayerState(conn, welcome.save, welcome.partnerSave, welcome.shared);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.antialias, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.pixelRatio));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -116,6 +139,7 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.3, 5000);
     this.input = new Input(canvas, ui);
+    this.prof = new Profiler(ui);
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -151,10 +175,23 @@ export class Game {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     if (this.quality.bloom) {
-      this.composer = new EffectComposer(this.renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      // The composer renders off-screen, which skips the canvas's built-in antialiasing; an MSAA target keeps edges smooth.
+      const pr = this.renderer.getPixelRatio();
+      const target = new THREE.WebGLRenderTarget(window.innerWidth * pr, window.innerHeight * pr, { type: THREE.HalfFloatType, samples: 4 });
+      this.composer = new EffectComposer(this.renderer, target);
+      // Ambient occlusion: soft contact shadows under kerbs, in shop doorways and between buildings.
+      const ao = new N8AOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+      ao.configuration.aoRadius = 2.2;
+      ao.configuration.distanceFalloff = 0.8;
+      ao.configuration.intensity = 2.4;
+      ao.setQualityMode('Low');
+      ao.configuration.halfRes = true;
+      ao.configuration.depthAwareUpsampling = true;
+      ao.configuration.gammaCorrection = false;
+      this.composer.addPass(ao);
       this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), 0.6, 0.5, 0.9);
       this.composer.addPass(this.bloom);
+      this.composer.addPass(createGradePass());
       this.composer.addPass(new OutputPass());
     }
     this.chunks = new ChunkManager(this.manifest, this.mats, this.physics, {
@@ -180,13 +217,16 @@ export class Game {
     // Start where the server says we were; new players spawn near Dadar station.
     const save = this.welcome.save;
     const isNew = save.lastSeen === 0;
-    const start = new THREE.Vector3(...(isNew ? this.manifest.spawn : save.position));
+    // The server picks the arrival point for new players (Dadar for Sarang, CSMT for Anna).
+    const start = new THREE.Vector3(...(save.position ?? this.manifest.spawn));
     const startsInside = this.interior.contains(start);
     this.outdoor.copy(startsInside ? this.places.pos('chawl_gate', this.me.id) ?? start : start);
     onProgress(0.1, 'Loading Mumbai…');
     await this.chunks.preload(this.outdoor.x, this.outdoor.z, (f) => onProgress(0.1 + f * 0.85, 'Loading Mumbai…'));
 
-    const myBody = await AnimatedCharacter.create(this.lib, this.me.id, true);
+    const myLook = save.look ?? DEFAULT_LOOK[this.me.id];
+    this.lookKey = JSON.stringify(myLook);
+    const myBody = await AnimatedCharacter.fromLook(this.lib, myLook);
     this.player = new LocalPlayer(this.physics, myBody, start, save.yaw);
     this.player.onMessage = (t) => this.hud.toast(t);
     this.scene.add(this.player.character.root);
@@ -214,6 +254,17 @@ export class Game {
     this.hud.onChatOpenChange = (open) => {
       this.refreshInput();
       if (open) this.input.releasePointer();
+    };
+    this.calls = new CallManager(this.ui, this.conn, this.partnerName);
+    this.calls.onToast = (t) => this.hud.toast(t, 3500);
+    this.social = {
+      state: this.state, conn: this.conn, me: this.me.id, partnerId: this.partnerId, partnerName: this.partnerName,
+      partnerOnline: () => !!this.players.get(this.partnerId)?.online, calls: this.calls,
+    };
+    this.phone.register('messages', messagesApp(this.social));
+    this.state.onMessage = (m) => {
+      if (m.from === this.me.id) return;
+      if (!(this.phone.open && this.phone.currentApp === 'messages')) this.life.notify(`💬 ${this.partnerName}: ${m.text.slice(0, 80)}`, 'info');
     };
     this.life.onUse = () => this.use();
     this.life.onWake = () => this.state.act({ k: 'sleep', on: false });
@@ -266,9 +317,17 @@ export class Game {
       state: this.state, me: this.me.id, places: this.places, transport: this.transport, trains: this.trains,
       stations: this.manifest.stations, gameMinutes: () => this.conn.gameMinutes(), player: () => this.player.position,
     });
+    this.systems = new ClientSystems({
+      ui: this.ui, conn: this.conn, state: this.state, phone: this.phone, me: this.me.id, partnerId: this.partnerId, partnerName: this.partnerName,
+      notify: (t, k) => this.life.notify(t, k ?? 'info'), toast: (t, ms) => this.hud.toast(t, ms), player: () => this.player.position,
+      scene: this.scene, input: this.input, inter: this.inter, localPlayer: () => this.player, remote: () => this.remotes.get(this.partnerId),
+      transportMode: () => this.transport.mode, inside: (p) => this.interior.contains(p),
+    });
     this.traffic.obstacles = () => {
       const out = [this.player.position];
       for (const r of this.remotes.values()) out.push(r.position);
+      // Pedestrians crossing at junctions (traffic yields to them).
+      if (this.crowd) for (const c of this.crowd.crossing()) out.push(c);
       return out;
     };
     const crowdOpts = this.quality.name === 'high' ? { max: 240, near: 20, variants: 10, drawRange: 120 } : this.quality.name === 'medium' ? { max: 150, near: 12, variants: 6, drawRange: 95 } : { max: 70, near: 6, variants: 4, drawRange: 70 };
@@ -280,6 +339,8 @@ export class Game {
       this.lib, this.roads, this.inter, (x, z, y) => this.groundAt(x, z, y),
       this.manifest.stations.filter((s) => s.k === 'rail'), policePosts, crowdOpts,
     );
+    this.crowd.attachPhysics(this.physics);
+    this.crowd.blocked = (x, z, m) => this.chunks.insideBuilding(x, z, m);
     this.crowd.avoid = () => {
       const out = [this.player.position];
       for (const r of this.remotes.values()) out.push(r.position);
@@ -301,7 +362,8 @@ export class Game {
     this.hud.setPartner(this.partner());
     this.wireNet();
 
-    if (isNew) this.hud.toast(`Welcome to Mumbai, ${this.me.displayName}. You've arrived at Dadar.`, 5000);
+    if (!save.look) this.openCreator();
+    else if (isNew) this.hud.toast(`Welcome to Mumbai, ${this.me.displayName}.`, 5000);
     else this.hud.toast(`Welcome back, ${this.me.displayName}.`);
     onProgress(1, 'Ready');
   }
@@ -310,11 +372,121 @@ export class Game {
   private landmarks: { k: string; n?: string; x: number; z: number }[] = [];
 
   private refreshInput() {
-    this.input.enabled = !this.phone?.open && !this.hud?.chatOpen && !this.dialogueLock && !Modal.isOpen && !this.state.save.sleeping;
+    this.input.enabled = !this.phone?.open && !this.hud?.chatOpen && !this.dialogueLock && !Modal.isOpen && !this.state.save.sleeping && !this.showcase && !this.emote;
+  }
+
+  private get gender() {
+    return ACCOUNTS.find((a) => a.id === this.me.id)!.gender;
+  }
+
+  /** Rebuilds our character for a look (outfit change, creator preview). Builds run one at a time. */
+  private applyLook(look: Look) {
+    const key = JSON.stringify(look);
+    this.lookBuild = this.lookBuild.then(async () => {
+      if (key === this.lookKey) return;
+      this.lookKey = key;
+      const body = await AnimatedCharacter.fromLook(this.lib, look);
+      if (key !== this.lookKey) return body.dispose();
+      const old = this.player.setCharacter(body);
+      body.setFirstPerson(this.rig.mode === 'first');
+      old.dispose();
+    }).catch((e) => console.error('look failed', e));
+  }
+
+  private openCreator() {
+    this.showcase = { yaw: this.player.yaw };
+    this.refreshInput();
+    this.input.releasePointer();
+    const start = DEFAULT_LOOK[this.me.id];
+    const root = openCreator(this.ui, this.me.displayName, this.gender, start, (l) => this.applyLook(l), async (l) => {
+      const r = await this.state.act({ k: 'look', look: l });
+      if (!r.ok) return false;
+      this.showcase = null;
+      this.refreshInput();
+      this.hud.toast(this.me.id === 'anna' ? 'Welcome to Mumbai, Anna.' : 'Welcome to Mumbai, Sarang. You\'ve arrived at Dadar.', 5000);
+      return true;
+    });
+    root.querySelectorAll<HTMLButtonElement>('.turn button').forEach((b) => (b.onclick = () => (this.player.yaw += Number(b.dataset.d) * 0.6)));
+  }
+
+  /** Clothing store or wardrobe, with try-on shown on our character in front of the camera. */
+  private openClothes(mode: Parameters<typeof openClothes>[3]) {
+    if (!this.state.save.look) return;
+    this.showcase = { yaw: this.player.yaw };
+    this.input.releasePointer();
+    const m = openClothes(this.ui, this.state, this.gender, mode, (l) => this.applyLook(l ?? this.state.save.look!));
+    const close = m.onClose;
+    m.onClose = () => {
+      close?.();
+      this.showcase = null;
+      this.refreshInput();
+    };
+    this.refreshInput();
+  }
+
+  // ------------------------------------------------------------------ player interactions
+  private emoteFor(kind: string, initiator: boolean): { pose?: PoseName; action?: ActionName } {
+    switch (kind) {
+      case 'wave': return { action: 'wave' };
+      case 'dance': return { action: 'dance' };
+      case 'laugh': return { action: initiator ? 'talk' : 'laugh' };
+      case 'askout': return { action: initiator ? 'talk' : 'cheer' };
+      case 'hold': return { pose: initiator ? 'hold' : 'hold_l' };
+      case 'namaste': case 'highfive': case 'hug': case 'kiss': return { pose: kind };
+    }
+    return {};
+  }
+
+  private interact(kind: string) {
+    if (kind === '__messages') return this.phone.toggle('messages');
+    this.conn.send({ t: 'emote', op: 'ask', kind });
+    const def = INTERACTION_BY_ID[kind];
+    if (def?.ask) this.hud.toast(`Waiting for ${this.partnerName}…`);
+  }
+
+  private onEmote(m: Extract<ServerMsg, { t: 'emote' }>) {
+    const def = INTERACTION_BY_ID[m.kind];
+    if (!def) return;
+    if (m.op === 'ask') {
+      const what: Record<string, string> = {
+        highfive: 'wants a high five', dance: 'wants to dance with you', laugh: 'has a joke for you', hug: 'wants to hug you',
+        hold: 'wants to hold your hand', kiss: 'wants to kiss you', askout: 'is asking you out on a date 🌹',
+      };
+      showAsk(this.ui, `${this.partnerName} ${what[m.kind] ?? 'wants to ' + def.label.toLowerCase()}`, (yes) => this.conn.send({ t: 'emote', op: yes ? 'accept' : 'decline', kind: m.kind }));
+    } else if (m.op === 'decline') {
+      this.hud.toast(`${this.partnerName}: "Not now."`);
+    } else if (m.op === 'play') {
+      if (this.transport.mode !== 'walk' || this.interior.contains(this.player.position) !== this.interior.contains(new THREE.Vector3(...m.at!.p))) return;
+      const initiator = m.from === this.me.id;
+      // Solo gestures (wave, namaste) only play on whoever made them.
+      if (!def.ask && !initiator) return;
+      if (!initiator && def.distance > 0 && m.at) {
+        // Step in front of the initiator, facing them.
+        const [x, y, z] = m.at.p;
+        const fx = Math.sin(m.at.r), fz = Math.cos(m.at.r);
+        if (m.kind === 'hold') {
+          // Side by side, on the initiator's right, facing the same way.
+          this.player.teleport(new THREE.Vector3(x - fz * def.distance, y, z + fx * def.distance));
+          this.player.yaw = m.at.r;
+        } else {
+          this.player.teleport(new THREE.Vector3(x + fx * def.distance, y, z + fz * def.distance));
+          this.player.yaw = m.at.r + Math.PI;
+        }
+      }
+      const partner = this.remotes.get(this.partnerId);
+      if (def.distance > 0 && partner && m.kind !== 'hold') {
+        const d = partner.position.clone().sub(this.player.position);
+        if (initiator || d.lengthSq() > 0.01) this.player.yaw = Math.atan2(d.x, d.z);
+      }
+      this.emote = { kind: m.kind, until: this.elapsed + def.duration, ...this.emoteFor(m.kind, initiator) };
+      this.refreshInput();
+    }
   }
 
   private onStateChange() {
     const s = this.state.save;
+    if (s.look && this.player && JSON.stringify(s.look) !== this.lookKey && !this.showcase) this.applyLook(s.look);
+    this.phone?.setBadge('messages', this.state.unread);
     this.hud?.setMoney(s.money);
     if (this.life) {
       this.life.setNeeds(s.needs);
@@ -339,7 +511,7 @@ export class Game {
           }
           return `${shop.name} · ${kindLabel(shop.kind)}`;
         },
-        act: () => openShop(this.ui, this.state, shop),
+        act: () => (shop.kind === 'clothes' ? this.openClothes({ shop }) : openShop(this.ui, this.state, shop)),
       });
     }
     for (const atm of this.places.atms) {
@@ -397,6 +569,11 @@ export class Game {
       act: () => openKitchen(this.ui, this.state, (mins) => this.life.notify(`Cooking took ${mins} minutes. Smells amazing.`, 'info')),
     });
     this.inter.addStatic({
+      id: 'wardrobe', pos: mine.bed.clone().add(new THREE.Vector3(0, 0, 1.2)), radius: 1.4,
+      label: () => (this.state.save.look ? 'Wardrobe (change clothes)' : null),
+      act: () => this.openClothes({ wardrobe: true }),
+    });
+    this.inter.addStatic({
       id: 'neighbour_bed', pos: theirs.bed, radius: 1.6,
       label: () => `${this.partnerName}'s room`,
       act: () => this.hud.toast(`Not your bed. ${this.partnerName} would not be pleased.`),
@@ -410,12 +587,16 @@ export class Game {
         act: () => this.transport.refuelHere(),
       });
     }
-    // Talk to the other player when a co-op step needs it
+    // The other player: story conversation when a co-op step needs it, otherwise the interaction menu.
     this.inter.set({
       id: 'partner_talk', pos: new THREE.Vector3(), radius: 3.5, priority: 3,
       track: () => this.remotes.get(this.partnerId)?.position ?? null,
-      label: () => this.story.partnerTalkLabel(),
-      act: () => this.story.talkToPartner(),
+      label: () => this.story.partnerTalkLabel() ?? `Interact with ${this.partnerName}`,
+      act: () => {
+        if (this.story.partnerTalkLabel()) return this.story.talkToPartner();
+        openInteractMenu(this.ui, this.social, (k) => this.interact(k), []).onClose = () => this.refreshInput();
+        this.refreshInput();
+      },
     });
     // Workplaces: start/stop shifts on site
     for (const job of ['stall_helper', 'office_clerk']) {
@@ -549,13 +730,17 @@ export class Game {
     const info = this.players.get(id);
     if (!info) return null;
     this.remotePending.add(id);
-    AnimatedCharacter.create(this.lib, id)
+    const look = info.look ?? DEFAULT_LOOK[id];
+    AnimatedCharacter.fromLook(this.lib, look)
       .then((body) => {
         this.remotePending.delete(id);
         if (!this.players.get(id)?.online) return body.dispose();
         const rp = new RemotePlayer(info, body);
         this.remotes.set(id, rp);
+        this.remoteLooks.set(id, JSON.stringify(look));
         this.scene.add(body.root);
+        // The look may have changed while loading.
+        this.refreshRemoteLook(id);
       })
       .catch((e) => {
         this.remotePending.delete(id);
@@ -564,14 +749,36 @@ export class Game {
     return null;
   }
 
+  /** Rebuilds the partner's body if their look changed (new outfit). */
+  private refreshRemoteLook(id: string) {
+    const info = this.players.get(id);
+    const r = this.remotes.get(id);
+    if (!info || !r) return;
+    const look = info.look ?? DEFAULT_LOOK[id];
+    const key = JSON.stringify(look);
+    if (this.remoteLooks.get(id) === key) return;
+    this.remoteLooks.set(id, key);
+    AnimatedCharacter.fromLook(this.lib, look).then((body) => {
+      if (this.remoteLooks.get(id) !== key || this.remotes.get(id) !== r) return body.dispose();
+      r.setCharacter(body);
+    });
+  }
+
   private wireNet() {
     this.conn.on('snap', (m) => {
       for (const s of m.players) this.ensureRemote(s.id)?.push(s);
     });
+    this.conn.on('emote', (m) => this.onEmote(m));
     this.conn.on('presence', (m) => {
+      const was = this.players.get(m.player.id);
       this.players.set(m.player.id, m.player);
       this.hud.setPartner(this.partner());
       if (m.player.id === this.me.id) return;
+      if (was?.online === m.player.online) {
+        // Same online state: only the look changed.
+        this.refreshRemoteLook(m.player.id);
+        return;
+      }
       if (!m.player.online) {
         const r = this.remotes.get(m.player.id);
         if (r) {
@@ -597,7 +804,10 @@ export class Game {
       { id: this.me.id, x: this.player.position.x, z: this.player.position.z, yaw: this.player.yaw, color: COLORS[this.me.id] },
     ];
     for (const r of this.remotes.values()) {
-      out.push({ id: r.info.id, x: r.position.x, z: r.position.z, yaw: r.yaw, color: COLORS[r.info.id] });
+      // Indoors (the chawl interior lives far off-map), show them at the chawl's street door.
+      const inside = this.interior.contains(r.position) ? this.places.pos('chawl_gate', r.info.id) : null;
+      const p = inside ?? r.position;
+      out.push({ id: r.info.id, x: p.x, z: p.z, yaw: r.yaw, color: COLORS[r.info.id], label: r.info.displayName + (inside ? ' (home)' : '') });
     }
     return out;
   }
@@ -625,6 +835,20 @@ export class Game {
     this.composer?.setSize(window.innerWidth, window.innerHeight);
   }
 
+  /** Creator / try-on shot: the camera stands in front of the player and looks at them. */
+  private updateShowcaseCamera(dt: number) {
+    const p = this.player.position;
+    const yaw = this.player.yaw + (this.showcase?.orbit ?? 0);
+    const h = this.player.character.height;
+    const target = new THREE.Vector3(p.x, p.y + h * 0.55, p.z);
+    // Off-centre so the panel on the left doesn't cover the character.
+    const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const cam = target.clone().add(new THREE.Vector3(Math.sin(yaw) * 2.7, 0.15, Math.cos(yaw) * 2.7)).addScaledVector(side, -0.55);
+    this.camera.position.lerp(cam, 1 - Math.exp(-dt * 5));
+    this.camera.lookAt(target.clone().addScaledVector(side, -0.55));
+    this.player.character.root.rotation.y = this.player.yaw;
+  }
+
   /** Over-the-shoulder conversation shot framing the player and who they're talking to. */
   private updateFocusCamera(dt: number) {
     const t = this.focusTarget!;
@@ -643,8 +867,10 @@ export class Game {
   }
 
   private frame() {
+    this.prof.frameBegin();
     this.renderer.info.reset();
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    let stepped = false;
     this.elapsed += dt;
     const input = this.input;
     input.poll();
@@ -657,7 +883,7 @@ export class Game {
       else if (this.phone.open) this.phone.setOpen(false);
       this.refreshInput();
     }
-    if (input.pressed('inventory') && !this.dialogue.open) openInventory(this.ui, this.state).onClose = () => this.refreshInput();
+    if (input.pressed('inventory') && !this.dialogue.open) openInventory(this.ui, this.state, this.systems.giveOption()).onClose = () => this.refreshInput();
     const usePressed = input.pressed('use') && !this.dialogue.open && !Modal.isOpen;
     const skipPressed = input.pressed('skip') && !this.dialogue.open && !Modal.isOpen;
     let transportUse = false;
@@ -682,16 +908,48 @@ export class Game {
     const gm0 = this.conn.gameMinutes();
     this.trains.update(gm0, this.player.position, this.quality.name === 'low' ? 450 : 700);
     const carried = this.transport.update(dt, transportUse, skipPressed);
-    if (!carried) {
-      const activity: ActionName | null = this.phone.open ? 'phone_text' : null;
+    if (this.emote && this.elapsed > this.emote.until) {
+      this.emote = null;
+      this.player.character.setPose(null);
+      this.refreshInput();
+    }
+    // Led by the hand or carried by the partner: the couple link places our character instead.
+    const led = !carried && this.systems.drive(dt);
+    if (!carried && !led) {
+      const em = this.emote;
+      const onCall = this.calls.state === 'active' || this.calls.state === 'outgoing';
+      const activity: ActionName | null = em?.action ?? (onCall ? 'phone_talk' : this.phone.open ? 'phone_text' : null);
       this.player.character.setAction(activity);
-      this.activity = activity ?? undefined;
-      this.player.update(dt, input, this.rig.yaw, this.rig.mode === 'first');
-    } else this.activity = this.transport.activity();
-    this.physics.step(dt);
+      const pose = em?.pose ?? this.systems.localPose();
+      this.player.character.setPose(pose);
+      this.activity = pose ? `pose:${pose}` : activity ?? undefined;
+      const facing = this.player.yaw;
+      // Fixed-timestep simulation (PRINCIPLES.md B1): movement and physics in exact 1/60 s steps,
+      // the character drawn between the last two steps.
+      this.prof.begin('sim');
+      const first = this.rig.mode === 'first';
+      this.prof.steps = this.fixed.advance(dt, (h) => {
+        this.player.simulate(h, input, this.rig.yaw, first);
+        this.physics.step(h);
+      });
+      this.player.present(this.fixed.alpha, dt);
+      this.prof.end('sim');
+      stepped = true;
+      if (this.showcase || em) {
+        this.player.yaw = facing;
+        this.player.character.root.rotation.y = facing;
+      }
+      // Look at the partner when they're close and in front of us.
+      const partner = this.remotes.get(this.partnerId);
+      this.player.character.lookTarget = partner && partner.position.distanceTo(this.player.position) < 6 ? partner.position.clone().setY(partner.position.y + partner.character.height * 0.92) : null;
+      if (partner) partner.character.lookTarget = partner.position.distanceTo(this.player.position) < 6 ? this.player.position.clone().setY(this.player.position.y + this.player.character.height * 0.92) : null;
+    } else this.activity = led ? this.systems.activity() : this.transport.activity();
+    // Vehicles, trains and couple links place the player themselves; physics still steps at the fixed rate.
+    if (!stepped) this.prof.steps = this.fixed.advance(dt, (h) => this.physics.step(h));
     for (const r of this.remotes.values()) r.update(dt);
-    if (this.focusTarget) this.updateFocusCamera(dt);
-    else if (!carried) this.rig.update(dt, this.player.position, this.player.character.height * 0.93, this.player.collider);
+    if (this.showcase) this.updateShowcaseCamera(dt);
+    else if (this.focusTarget) this.updateFocusCamera(dt);
+    else if (!carried) this.rig.update(dt, this.player.renderPosition, this.player.character.height * 0.93, this.player.collider);
 
     // Inside or outside?
     const inside = this.interior.contains(this.player.position);
@@ -702,11 +960,15 @@ export class Game {
     }
     if (inside) this.interior.update(dt);
     else this.outdoor.copy(this.player.position);
+    this.prof.begin('world');
     this.traffic.update(dt, this.outdoor, !inside);
     this.crowd.update(dt, this.outdoor, this.conn.gameMinutes(), !inside);
+    this.prof.end('world');
 
     // World streaming
+    this.prof.begin('stream');
     this.chunks.update(this.outdoor.x, this.outdoor.z);
+    this.prof.end('stream');
     this.water.position.x = Math.round(this.player.position.x / 40) * 40;
     this.water.position.z = Math.round(this.player.position.z / 40) * 40;
     this.mats.tickWater(this.elapsed);
@@ -721,6 +983,7 @@ export class Game {
 
     // Story, interactions, objective
     this.story.update(dt);
+    this.systems.update(dt);
     this.inter.update(this.player.position);
     const busy = this.dialogue.open || Modal.isOpen || this.phone.open || s.sleeping || this.traveling || (this.transport.mode !== 'walk' && !this.inter.current?.id.startsWith('pump_'));
     this.life.setPrompt(busy ? null : this.inter.current ? this.inter.currentLabel : null, this.input.touch ? 'Tap' : 'E');
@@ -756,15 +1019,38 @@ export class Game {
       this.lastArea = this.nearestArea();
       if (s.sleeping) this.life.setSleeping(true, `${formatClock(gm)} · Energy ${Math.round(s.needs.energy)}%`);
     }
-    const [me, ...others] = this.markers();
-    const extra = this.mapMarkers().map((m, i) => ({ id: `m${i}`, x: m.x, z: m.z, yaw: 0, color: m.color }));
-    const shops = this.inter.near(this.player.position, 160).filter((i) => i.id.startsWith('shop_')).slice(0, 25);
-    const shopDots = shops.map((i) => ({ id: i.id, x: i.pos.x, z: i.pos.z, yaw: 0, color: SHOP_COLOR[this.places.shops.find((sh) => `shop_${sh.id}` === i.id)?.kind ?? ''] ?? '#e9c46a', small: true }));
-    this.hud.drawMinimap(me, [...shopDots, ...extra, ...others], this.rig.yaw, this.lastArea);
+    // Minimap markers change slowly: rebuild them at 10 Hz (the Hud also skips redraws when nothing moved).
+    this.prof.begin('hud');
+    this.miniAcc += dt;
+    if (this.miniAcc >= 0.1) {
+      this.miniAcc = 0;
+      if (!this.shopKind) this.shopKind = new Map(this.places.shops.map((sh) => [`shop_${sh.id}`, sh.kind]));
+      const [me, ...others] = this.markers();
+      const extra = this.mapMarkers().map((m, i) => ({ id: `m${i}`, x: m.x, z: m.z, yaw: 0, color: m.color }));
+      const shops = this.inter.near(this.player.position, 160).filter((i) => i.id.startsWith('shop_')).slice(0, 25);
+      const shopDots = shops.map((i) => ({ id: i.id, x: i.pos.x, z: i.pos.z, yaw: 0, color: SHOP_COLOR[this.shopKind!.get(i.id) ?? ''] ?? '#e9c46a', small: true }));
+      this.miniMarkers = { me, list: [...shopDots, ...extra, ...others] };
+    }
+    if (this.miniMarkers) {
+      const p = this.player.renderPosition;
+      this.miniMarkers.me.x = p.x;
+      this.miniMarkers.me.z = p.z;
+      this.miniMarkers.me.yaw = this.player.yaw;
+      this.hud.drawMinimap(this.miniMarkers.me, this.miniMarkers.list, this.rig.yaw, this.lastArea);
+    }
     this.phone.tick(gm);
+    this.prof.end('hud');
 
+    this.prof.begin('render');
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    this.prof.end('render');
+    const info = this.renderer.info;
+    this.prof.stats.calls = info.render.calls;
+    this.prof.stats.triangles = info.render.triangles;
+    this.prof.stats.geometries = info.memory.geometries;
+    this.prof.stats.textures = info.memory.textures;
+    this.prof.frameEnd();
     input.endFrame();
   }
 

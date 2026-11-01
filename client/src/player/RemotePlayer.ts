@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { NET_INTERP_DELAY_MS, type PlayerPublic, type PlayerSnap } from '@ml/shared';
 import { nameTag } from './Character.ts';
-import type { ActionName, AnimatedCharacter } from '../characters/AnimatedCharacter.ts';
+import type { ActionName, AnimatedCharacter, PoseName } from '../characters/AnimatedCharacter.ts';
 import { buildVehicle, type VehicleKind, type VehicleModel } from '../world/vehicleModels.ts';
 
 interface Sample {
@@ -21,18 +21,36 @@ export class RemotePlayer {
   /** Vehicle shown under the partner while they drive or ride ("v:kind:colorhex[:p]"). */
   private vehicle: { key: string; group: THREE.Group; model: VehicleModel; passenger: boolean } | null = null;
 
-  constructor(readonly info: PlayerPublic, readonly character: AnimatedCharacter) {
+  constructor(public info: PlayerPublic, public character: AnimatedCharacter) {
     this.tag = nameTag(info.displayName, info.id === 'anna' ? '#ff9ac6' : '#8cc8ff');
     this.tag.position.y = this.character.height + 0.35;
     this.character.root.add(this.tag);
   }
 
+  /** Swaps the body when the partner changes outfit. */
+  setCharacter(c: AnimatedCharacter) {
+    const old = this.character;
+    old.root.remove(this.tag);
+    c.root.add(this.tag);
+    this.tag.position.y = c.height + 0.35;
+    old.root.parent?.add(c.root);
+    old.root.removeFromParent();
+    old.dispose();
+    this.character = c;
+  }
+
   push(s: PlayerSnap) {
     // Activity animations (phone out, sitting...) and vehicles come with every snapshot
-    if (s.x?.startsWith('v:')) {
+    if (s.x?.startsWith('pose:')) {
+      this.setVehicle(null);
+      this.character.setAction(null);
+      this.character.setPose(s.x.slice(5) as PoseName);
+    } else if (s.x?.startsWith('v:')) {
+      this.character.setPose(null);
       this.character.setAction('sit');
       this.setVehicle(s.x);
     } else {
+      this.character.setPose(null);
       this.setVehicle(null);
       this.character.setAction((s.x as ActionName | undefined) ?? null);
     }

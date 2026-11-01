@@ -2,10 +2,11 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   server: {
-    port: 5173,
+    // CLIENT_PORT / SERVER_PORT let a second dev setup run side by side (tools/dev-alt.mjs).
+    port: Number(process.env.CLIENT_PORT ?? 5173),
     host: true,
     proxy: {
-      '/ws': { target: 'ws://localhost:2567', ws: true },
+      '/ws': { target: `ws://localhost:${process.env.SERVER_PORT ?? 2567}`, ws: true },
     },
   },
   build: {

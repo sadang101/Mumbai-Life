@@ -6,6 +6,64 @@ import type { DialogueDef } from './types.ts';
  */
 const list: DialogueDef[] = [
   // ------------------------------------------------------------------ Prologue
+  // ------------------------------------------------------------------ Act 1: The Missing Package
+  {
+    id: 'package_found',
+    lines: [
+      { s: 'narrator', t: 'A brown parcel, taped twice over, sits against the chawl gate. No name. No address. Just "SHANTI NIWAS, ROOM ?" in marker.' },
+      { s: 'partner', t: 'It was here when I came back from work. Kaka says it’s not his. Nobody on the floor ordered anything.' },
+      { s: 'me', t: 'It’s heavy. And it smells like... diesel?' },
+      {
+        s: 'narrator', t: 'Down the lane, a black car idles with its lights off.',
+        choices: [
+          { t: 'Open it. We should know what’s at our door.', set: { package_choice: 'opened' }, next: 4 },
+          { t: 'Leave it sealed. Not our business.', set: { package_choice: 'sealed' }, next: 6 },
+          { t: 'Take it to Inspector Kadam tomorrow.', set: { package_choice: 'police' }, next: 7 },
+        ],
+      },
+      { s: 'narrator', t: 'Inside: a phone wrapped in plastic, a ledger full of numbers, and a dock pass for Mazagaon with the photo scratched out.' },
+      { s: 'partner', t: 'Put it back. Put it back exactly how it was. Now.', next: 8 },
+      { s: 'partner', t: 'Fine. But I’m not sleeping tonight.', next: 8 },
+      { s: 'partner', t: 'Kadam? The police? ...Okay. But we keep it in my room till morning.', next: 8 },
+      { s: 'narrator', t: 'Footsteps. Two men are walking up from the black car.', end: true },
+    ],
+  },
+  {
+    id: 'package_men',
+    lines: [
+      { s: 'dock_men', t: 'Good evening. Our delivery boy left a parcel at the wrong building. Brown box. You’ve seen it?', anim: 'talk' },
+      {
+        s: 'dock_men', t: 'We’ll just take it and go. No trouble for anybody.',
+        choices: [
+          { t: 'Hand it over without a word.', set: { package_returned: true }, next: 2 },
+          { t: '"What’s in it?"', set: { package_asked: true }, next: 3 },
+          { t: '"We already gave it to the police."  (a lie)', set: { package_lied: true }, next: 4 },
+        ],
+      },
+      { s: 'dock_men', t: 'Smart. Very smart. Mumbai likes smart people.', anim: 'laugh', next: 5 },
+      { s: 'dock_men', t: 'Spare parts. For a boat. You ask a lot of questions for someone who lives in one room.', anim: 'talk_angry', next: 5 },
+      { s: 'dock_men', t: '...Police. Achha. Then we’ll talk to the police. And maybe we’ll talk to you again.', anim: 'talk_angry', next: 5 },
+      { s: 'narrator', t: 'One of them looks at both your faces for a long second. Then they’re gone, and the black car pulls away without its lights.', end: true },
+    ],
+  },
+  {
+    id: 'porter_csmt',
+    lines: [
+      { s: 'porter', t: 'Coolie, madam? Coolie? ...Arre, only one bag? Then you don’t need Shankar. But you look lost, so directions are free.', anim: 'talk' },
+      { s: 'me', t: 'I need to get to Dadar. Someone said there’s a cheap place to stay there.' },
+      { s: 'porter', t: 'Dadar! Easy. Don’t take a taxi, they’ll see your face and charge double. Take the local, slow train, any platform on this side.' },
+      {
+        s: 'porter', t: 'First buy a ticket on the phone. UTS app. Ten rupees. The TC at Byculla eats ticketless people for breakfast.',
+        choices: [
+          { t: 'Thank you, Shankar bhaiya. Here, for your help. (₹20)', money: -20, set: { tipped_porter: true }, next: 4 },
+          { t: 'Thank you so much!', next: 5 },
+        ],
+      },
+      { s: 'porter', t: 'Arre, no need... okay, okay. God bless. Mumbai will be good to you, I can tell.', anim: 'laugh', next: 6 },
+      { s: 'porter', t: 'Hm. Polite girl. Mumbai needs more of those.', anim: 'shrug', next: 6 },
+      { s: 'porter', t: 'At Dadar, ask for the chai boy outside the station. Chotu. That boy knows every room in Dadar.', end: true },
+    ],
+  },
   {
     id: 'chotu_intro',
     lines: [

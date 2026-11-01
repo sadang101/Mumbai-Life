@@ -1,0 +1,99 @@
+import type * as THREE from 'three';
+import { STOCK_BY_SYMBOL, type NewsItem } from '@ml/shared';
+import type { PoseName } from '../characters/AnimatedCharacter.ts';
+import type { Input } from '../engine/Input.ts';
+import type { Connection } from '../net/Connection.ts';
+import type { LocalPlayer } from '../player/LocalPlayer.ts';
+import type { RemotePlayer } from '../player/RemotePlayer.ts';
+import { marketApp } from '../ui/marketApp.ts';
+import { Modal } from '../ui/Panels.ts';
+import type { Phone } from '../ui/Phone.ts';
+import { CoupleLink } from './CoupleLink.ts';
+import type { Interactions } from './Interactions.ts';
+import { MarketClient } from './MarketClient.ts';
+import type { PlayerState } from './PlayerState.ts';
+
+/** What Game hands the client-side systems (market, couple links, and later NPC memory, crime, police, jail). */
+export interface SystemsHost {
+  ui: HTMLElement;
+  conn: Connection;
+  state: PlayerState;
+  phone: Phone;
+  me: string;
+  partnerId: string;
+  partnerName: string;
+  scene: THREE.Scene;
+  input: Input;
+  inter: Interactions;
+  notify(text: string, kind?: string): void;
+  toast(text: string, ms?: number): void;
+  player(): THREE.Vector3;
+  localPlayer(): LocalPlayer;
+  remote(): RemotePlayer | undefined;
+  transportMode(): string;
+  inside(p: THREE.Vector3): boolean;
+}
+
+/**
+ * Composition point for the systems built from docs/design (MARKET, SPRINT_STREETS §3, and later
+ * NPC_MEMORY, CRIME_JAIL). Game constructs one of these and calls into it each frame.
+ */
+export class ClientSystems {
+  readonly market: MarketClient;
+  readonly couple: CoupleLink;
+
+  constructor(private host: SystemsHost) {
+    this.market = new MarketClient(host.conn);
+    host.phone.register('badhao', marketApp({
+      state: host.state, market: this.market, gameMinutes: () => host.conn.gameMinutes(), partnerName: host.partnerName,
+    }));
+    this.market.onNews = (n) => this.onNews(n);
+    this.couple = new CoupleLink({
+      conn: host.conn, me: host.me, partnerName: host.partnerName, scene: host.scene, input: host.input, inter: host.inter,
+      player: host.localPlayer, remote: host.remote, transportMode: host.transportMode, inside: host.inside, toast: (t) => host.toast(t),
+    });
+    host.conn.send({ t: 'sync' });
+  }
+
+  /** Headlines about things you own or watch (or the whole market) pop up as notifications. */
+  private onNews(n: NewsItem) {
+    const p = this.host.state.save.portfolio;
+    const mine = new Set([...Object.keys(p.holdings), ...p.watchlist, ...p.options.map((o) => o.underlying)]);
+    const sectors = new Set([...mine].map((s) => STOCK_BY_SYMBOL[s]?.sector).filter(Boolean));
+    if (n.targets.some((t) => t === 'ALL' || mine.has(t) || sectors.has(t as never))) this.host.notify(`📈 ${n.text}`, 'info');
+  }
+
+  /** Pose for our character from these systems (couple link, handover), or null. */
+  localPose(): PoseName | null {
+    return this.couple.localPose();
+  }
+
+  /** Moves our character when a system drives it (being led by the hand, being carried). True = skip normal movement. */
+  drive(dt: number) {
+    return this.couple.drive(dt);
+  }
+
+  /** Snapshot activity while driven. */
+  activity() {
+    return this.couple.activity();
+  }
+
+  /** "Give to <partner>" option for the bag. */
+  giveOption() {
+    return {
+      label: `Give to ${this.host.partnerName}`,
+      can: () => this.couple.canGive(),
+      act: (item: string) => {
+        // Close the bag so both of you can see the handover.
+        Modal.closeCurrent();
+        this.host.state.act({ k: 'give', item, qty: 1 });
+      },
+    };
+  }
+
+  /** After physics and remote players have updated. */
+  update(_dt: number) {
+    this.couple.afterRemotes();
+    this.couple.resetRemote();
+  }
+}

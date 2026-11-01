@@ -11,6 +11,7 @@ interface AppDef {
 }
 
 const APPS: AppDef[] = [
+  { id: 'messages', name: 'Messages', icon: '💬', bg: '#1fa855' },
   { id: 'mindicator', name: 'Mindicator', icon: '🚆', bg: '#d62828' },
   { id: 'jobs', name: 'Jobs', icon: '💼', bg: '#6c4ab6' },
   { id: 'bank', name: 'Bank · UPI', icon: '🏦', bg: '#1d70b8' },
@@ -20,7 +21,7 @@ const APPS: AppDef[] = [
   { id: 'uts', name: 'UTS', icon: '🎫', bg: '#0d47a1' },
   { id: 'wheels', name: 'Wheels', icon: '🛵', bg: '#2e7d32' },
   { id: 'food', name: 'Food', icon: '🍛', bg: '#e23744', soon: 'Phase 5' },
-  { id: 'stocks', name: 'Stocks', icon: '📈', bg: '#00b386', soon: 'Phase 6' },
+  { id: 'badhao', name: 'Badhao', icon: '📈', bg: '#00b386' },
   { id: 'homes', name: 'Homes', icon: '🏠', bg: '#f77f00', soon: 'Phase 5' },
 ];
 
@@ -44,6 +45,7 @@ export class Phone {
   extraMarkers: () => { x: number; z: number; color: string; label?: string }[] = () => [];
   onAppOpen?: (id: string) => void;
   private renderers = new Map<string, AppRenderer>();
+  private badges = new Map<string, number>();
   private cleanup: (() => void) | null = null;
 
   /** Renders Mindicator's Trains tab (provided by the transport system); returns a cleanup. */
@@ -52,6 +54,24 @@ export class Phone {
 
   register(id: string, r: AppRenderer) {
     this.renderers.set(id, r);
+  }
+
+  /** Red count on an app icon (0 hides it). */
+  setBadge(id: string, n: number) {
+    if ((this.badges.get(id) ?? 0) === n) return;
+    this.badges.set(id, n);
+    const icon = this.screen.querySelector(`.app-icon[data-app="${id}"] i`);
+    if (icon) this.drawBadge(icon as HTMLElement, n);
+  }
+
+  private drawBadge(icon: HTMLElement, n: number) {
+    icon.querySelector('.badge')?.remove();
+    if (n > 0) {
+      const b = document.createElement('span');
+      b.className = 'badge';
+      b.textContent = n > 9 ? '9+' : String(n);
+      icon.appendChild(b);
+    }
   }
 
   constructor(ui: HTMLElement, private map: MapRenderer, touch: boolean) {
@@ -105,20 +125,27 @@ export class Phone {
 
   private showHome() {
     this.clearScreen();
+    this.currentApp = null;
     const home = document.createElement('div');
     home.className = 'home';
     for (const a of APPS) {
       const b = document.createElement('button');
       b.className = 'app-icon' + (a.soon ? ' soon' : '');
+      b.dataset.app = a.id;
       b.innerHTML = `<i style="background:${a.bg}">${a.icon}</i>${a.name}`;
+      this.drawBadge(b.querySelector('i')!, this.badges.get(a.id) ?? 0);
       b.onclick = () => (a.soon ? this.onToast?.(`${a.name} arrives in ${a.soon}`) : this.openApp(a.id));
       home.appendChild(b);
     }
     this.screen.appendChild(home);
   }
 
+  /** App on screen right now (null on the home screen). */
+  currentApp: string | null = null;
+
   openApp(id: string) {
     this.onAppOpen?.(id);
+    this.currentApp = id;
     if (id === 'mindicator') return this.openMindicator();
     const r = this.renderers.get(id);
     const def = APPS.find((a) => a.id === id);
@@ -265,6 +292,16 @@ export class Phone {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      if (m.label) {
+        ctx.save();
+        ctx.font = `800 ${12 / s}px Inter, sans-serif`;
+        ctx.lineWidth = 3 / s;
+        ctx.strokeStyle = '#fff';
+        ctx.fillStyle = m.color;
+        ctx.strokeText(m.label, m.x + 14 / s, m.z + 4 / s);
+        ctx.fillText(m.label, m.x + 14 / s, m.z + 4 / s);
+        ctx.restore();
+      }
     }
   }
 

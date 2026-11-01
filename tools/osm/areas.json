@@ -35,6 +35,56 @@
         "north": 19.075,
         "east": 72.865
       }
+    },
+    {
+      "id": "kurla",
+      "name": "Sion / Kurla / BKC / Dharavi east",
+      "bbox": {
+        "south": 19.03,
+        "west": 72.865,
+        "north": 19.075,
+        "east": 72.905
+      }
+    },
+    {
+      "id": "andheri",
+      "name": "Santacruz / Vile Parle / Airport / Andheri",
+      "bbox": {
+        "south": 19.075,
+        "west": 72.815,
+        "north": 19.135,
+        "east": 72.875
+      }
+    },
+    {
+      "id": "powai",
+      "name": "Ghatkopar / Saki Naka / Powai",
+      "bbox": {
+        "south": 19.075,
+        "west": 72.875,
+        "north": 19.135,
+        "east": 72.925
+      }
+    },
+    {
+      "id": "wadala",
+      "name": "Wadala / Antop Hill / Sewri east",
+      "bbox": {
+        "south": 18.99,
+        "west": 72.865,
+        "north": 19.03,
+        "east": 72.905
+      }
+    },
+    {
+      "id": "chembur",
+      "name": "Chunabhatti / Chembur west",
+      "bbox": {
+        "south": 19.03,
+        "west": 72.905,
+        "north": 19.075,
+        "east": 72.925
+      }
     }
   ]
 }

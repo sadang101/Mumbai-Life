@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { ChunkData } from './mapTypes.ts';
 import { FACADE_TILE_H, FACADE_TILE_W, ROAD_TEX_LENGTH, type Materials } from './materials.ts';
 import { AD_COLS, AD_ROWS, SHOP_COLS, SHOP_HEIGHT, SHOP_ROWS } from './props.ts';
+import { buildFootpaths, footpathMaterials } from './pavements.ts';
+import { PAVEMENT_HEIGHT, pavementWidth } from './RoadNetwork.ts';
 
 /** Accumulates triangles for one merged mesh. */
 class GeoBuilder {
@@ -56,7 +58,9 @@ function hash01(n: number) {
   x ^= x >>> 16;
   x = Math.imul(x, 0x45d9f3b) >>> 0;
   x ^= x >>> 16;
-  return x / 4294967296;
+  // `^` yields a signed int; without >>> 0 half the ids hashed negative, which picked no colour
+  // (black buildings) and forced the low-rise style.
+  return (x >>> 0) / 4294967296;
 }
 
 function rng(seed: number) {
@@ -119,6 +123,18 @@ function ribbon(b: GeoBuilder, p: number[], width: number, y: number, vLen: numb
   }
 }
 
+/** Round patch under a road end so ribbons meeting at a junction or a bend don't leave notches. */
+function roadCap(b: GeoBuilder, x: number, z: number, width: number, y: number, vLen: number) {
+  const r = width / 2, n = width > 8 ? 14 : 10;
+  const c = b.count;
+  b.vert(x, y, z, 0, 1, 0, 0.5, 0);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    b.vert(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0, 1, 0, 0.5 + Math.cos(a) * 0.5, (Math.sin(a) * r) / vLen);
+  }
+  for (let i = 0; i < n; i++) b.tri(c, c + 1 + ((i + 1) % n), c + 1 + i);
+}
+
 /** A raised strip (e.g. a platform built from a line): top surface plus both side walls. */
 function raisedRibbon(b: GeoBuilder, p: number[], width: number, h: number) {
   if (p.length < 4) return;
@@ -154,17 +170,40 @@ const toV2 = (p: number[]) => {
   return out;
 };
 
+/** Drops repeated / near-coincident consecutive points, which make earcut give up. */
+function cleanRing(p: number[]) {
+  const out: number[] = [];
+  for (let i = 0; i < p.length; i += 2) {
+    const n = out.length;
+    if (n && Math.hypot(p[i] - out[n - 2], p[i + 1] - out[n - 1]) < 0.02) continue;
+    out.push(p[i], p[i + 1]);
+  }
+  if (out.length >= 4 && Math.hypot(out[0] - out[out.length - 2], out[1] - out[out.length - 1]) < 0.02) out.length -= 2;
+  return out;
+}
+
 /** Horizontal polygon facing up. UVs are world metres / uvScale. */
 function flatPolygon(b: GeoBuilder, outer: number[], holes: number[][] | undefined, y: number, uvScale: number, color?: THREE.Color) {
-  const contour = toV2(outer);
-  const holeV = (holes ?? []).map(toV2);
-  let faces: number[][];
+  const ring = cleanRing(outer);
+  if (ring.length < 6) return;
+  const contour = toV2(ring);
+  const holeV = (holes ?? []).map(cleanRing).filter((h) => h.length >= 6).map(toV2);
+  let faces: number[][] = [];
   try {
     faces = THREE.ShapeUtils.triangulateShape(contour, holeV);
   } catch {
-    return;
+    faces = [];
   }
   const all = contour.concat(...holeV);
+  if (!faces.length) {
+    // Earcut rejected the footprint (self-intersecting): fan from the centroid so the roof still exists.
+    const c = new THREE.Vector2();
+    for (const v of contour) c.add(v);
+    c.divideScalar(contour.length);
+    all.push(c);
+    const ci = all.length - 1;
+    for (let i = 0; i < contour.length; i++) faces.push([ci, i, (i + 1) % contour.length]);
+  }
   const start = b.count;
   for (const v of all) b.vert(v.x, y, v.y, 0, 1, 0, v.x / uvScale, v.y / uvScale, color);
   for (const [a, c, d] of faces) {
@@ -236,6 +275,8 @@ export interface BuiltChunk {
   collider: { vertices: Float32Array; indices: Uint32Array } | null;
   /** True when the chunk's ground is a flat land square (collider uses a cheap box instead). */
   flatLand: boolean;
+  /** Footprint lookup kept alive with the chunk so the crowd can keep off buildings. */
+  buildings: BuildingIndex;
   stats: { buildings: number; tris: number };
 }
 
@@ -355,6 +396,10 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   // ---------------- roads, pavements, street lights and roadside trees
   const major = new GeoBuilder(), minor = new GeoBuilder(), plain = new GeoBuilder(), foot = new GeoBuilder();
   const walks = new GeoBuilder(), bridges = new GeoBuilder();
+  // Raised footpaths with kerbs (SPRINT_STREETS §1): tops, painted kerbs (main roads), plain kerbs.
+  const fpTop = new GeoBuilder(), fpPaint = new GeoBuilder(), fpPlain = new GeoBuilder();
+  const footFree = (x: number, z: number) => !bIndex.inside(x, z, 0.4) && !anyRoad.near(x, z, 0.15);
+  let roadNo = 0;
   const lamps: THREE.Matrix4[] = [], glows: THREE.Matrix4[] = [];
   const rr = rng(data.cx * 92821 + data.cz * 68917);
   for (const r of data.roads) {
@@ -363,11 +408,17 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     const target = isMajor ? major : isMinor ? (r.w >= 6 ? minor : plain) : FOOT.has(r.k) ? foot : plain;
     const vLen = target === foot ? 4 : ROAD_TEX_LENGTH;
     ribbon(target, r.p, r.w, 0.04, vLen);
+    if (r.p.length >= 4 && target !== foot) {
+      roadCap(target, r.p[0], r.p[1], r.w, 0.04, vLen);
+      roadCap(target, r.p[r.p.length - 2], r.p[r.p.length - 1], r.w, 0.04, vLen);
+    }
     if (r.b) { ribbon(bridges, r.p, r.w, 0.04, vLen); continue; }
+    // Tiny height steps keep overlapping corners of crossing footpaths from z-fighting.
+    if ((isMajor || isMinor) && pavementWidth(r.w) > 0) {
+      buildFootpaths({ top: fpTop, kerbPainted: fpPaint, kerbPlain: fpPlain }, r.p, r.w, isMajor, (roadNo++ % 3) * 0.003, footFree);
+    }
     if (!(isMajor || isMinor) || r.w < 6) continue;
-    const walkW = isMajor ? 3 : 2.2;
-    ribbon(walks, r.p, walkW, 0.035, 4, r.w / 2 + walkW / 2);
-    ribbon(walks, r.p, walkW, 0.035, 4, -(r.w / 2 + walkW / 2));
+    const walkW = pavementWidth(r.w);
     // Walk along the road dropping lamps (alternating sides) and trees.
     const lampEvery = isMajor ? 28 : 36;
     let nextLamp = rr() * lampEvery, nextTree = rr() * 14, side = rr() < 0.5 ? 1 : -1, acc = 0;
@@ -383,16 +434,17 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         if (!blocked(x, z, 0.8)) {
           // Arm (+x local) points back over the road
           quat.setFromAxisAngle(UP, Math.atan2(nz * side, -nx * side));
-          lamps.push(tmp.compose(new THREE.Vector3(x, 0, z), quat, one).clone());
+          lamps.push(tmp.compose(new THREE.Vector3(x, footFree(x, z) ? PAVEMENT_HEIGHT : 0, z), quat, one).clone());
           glows.push(tmp.compose(new THREE.Vector3(x - nx * side * 2, 0.06, z - nz * side * 2), new THREE.Quaternion(), one).clone());
         }
         side = -side;
         nextLamp += lampEvery * (0.85 + rr() * 0.3);
       }
-      while (opts.trees && nextTree < acc + len) {
+      while (opts.trees && walkW >= 2.2 && nextTree < acc + len) {
         const t = nextTree - acc;
         const s = rr() < 0.5 ? 1 : -1;
-        const off = r.w / 2 + walkW * 0.7;
+        // Tree pits sit at the kerb, leaving the middle of the footpath for walking.
+        const off = r.w / 2 + 0.55;
         const x = ax + dx * t + nx * off * s, z = az + dz * t + nz * off * s;
         if (rr() < 0.55 && !blocked(x, z, 2.5)) treePts.push(x, z);
         nextTree += 11 + rr() * 16;
@@ -401,6 +453,13 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     }
   }
   addMesh(walks.build(), mats.props.sidewalk, 1);
+  const fm = footpathMaterials(mats.props.sidewalk);
+  addMesh(fpTop.build(), fm.top, 1);
+  addMesh(fpPaint.build(), fm.painted, 1);
+  addMesh(fpPlain.build(), fm.plain, 1);
+  soup.add(fpTop);
+  soup.add(fpPaint);
+  soup.add(fpPlain);
   addMesh(foot.build(), mats.footway, 1);
   addMesh(plain.build(), mats.roadPlain, 2);
   addMesh(minor.build(), mats.roadMinor, 2);
@@ -459,12 +518,18 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         const j = (i + 1) % n;
         const ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1];
         const len = Math.hypot(bx - ax, bz - az);
+        if (len < 0.01) continue;
+        // Winding alone misfires on self-intersecting OSM footprints: probe just outside this wall
+        // and flip it if the probe lands inside the building (or outside the courtyard, for holes).
+        const px = (ax + bx) / 2 + ((bz - az) / len) * 0.08, pz = (az + bz) / 2 - ((bx - ax) / len) * 0.08;
+        const flip = ri === 0 ? pointInPolygon(px, pz, ring) : !pointInPolygon(px, pz, ring);
         const shop = canShop && ri === 0 && len > 3.5 && roadIndex.facesRoad(ax, az, bx, bz);
         if (shop) {
-          shopBays(shops, ax, az, bx, bz, len, (bd.id % 9973) * 31 + i);
-          wallQuad(wb, ax, az, bx, bz, SHOP_HEIGHT, bd.h, false, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
+          if (flip) shopBays(shops, bx, bz, ax, az, len, (bd.id % 9973) * 31 + i);
+          else shopBays(shops, ax, az, bx, bz, len, (bd.id % 9973) * 31 + i);
+          wallQuad(wb, ax, az, bx, bz, SHOP_HEIGHT, bd.h, flip, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
         } else {
-          wallQuad(wb, ax, az, bx, bz, y0, bd.h, false, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
+          wallQuad(wb, ax, az, bx, bz, y0, bd.h, flip, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
         }
         u += len;
       }
@@ -565,6 +630,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     group,
     collider: soup.idx.length ? { vertices: new Float32Array(soup.pos), indices: new Uint32Array(soup.idx) } : null,
     flatLand,
+    buildings: bIndex,
     stats: { buildings: data.buildings.length, tris },
   };
 }
@@ -634,7 +700,7 @@ function hoarding(board: GeoBuilder, frame: GeoBuilder, ring: number[], cx: numb
 }
 
 /** Grid index of building footprints for "is this point inside a building?" checks. */
-class BuildingIndex {
+export class BuildingIndex {
   private cells = new Map<string, number[][]>();
   private static S = 25;
   constructor(buildings: ChunkData['buildings']) {

@@ -18,7 +18,28 @@ from real OpenStreetMap data. Everyone else in the world is a bot.
 | Devices | PC (keyboard + mouse) and mobile (touch controls, lower graphics preset) |
 | Camera | Third-person, with V to toggle first-person |
 | Login | Name + secret passcode; only `sarang` and `anna` accounts exist |
-| Characters | Fixed male/female base models; outfits, hair, accessories bought in-game change appearance |
+| Characters | Character creator at first login: pick face/body from several realistic models (male for Sarang, female for Anna), skin tone, hair; outfits and accessories bought in the mall |
+| Start | Sarang starts at Dadar; Anna arrives at CSMT with her own opening chapter, and they meet later in Act 1 |
+| Economy | Scaled for the game: Mumbai-like prices, but a flat is reachable in ~2 weeks of play (e.g. 1BHK rent ₹12k, buy ₹25 lakh) |
+| Restaurants | Hybrid: ~10 enterable sit-down places (Irani café, Udupi, bar, fine dining, mall food court) with table, waiter, plated food, bill; ~300 walk-up counters; food delivery via the Zappy app |
+| Furniture | Free placement build mode (buy, drag, rotate, grid snap) |
+| Stocks | ~40 parodies of real Indian companies with news-driven prices; market open 9:15–15:30 game time on weekdays |
+| Options | Medium: option chain, strikes, weekly/monthly expiry, buy calls/puts, premiums from price and time, P&L. No writing or margin |
+| Crime | Petty crime, fist fights, shady side jobs for Bhau's gang, and big crimes (money laundering etc.). Traffic offences not chosen |
+| Jail | Playable stay of a few game days in Arthur Road jail: jobs, inmates, good-behaviour early release, partner can pay bail |
+| Pets | Indie dog, cat, and breed dogs from a pet shop |
+| Story | Merge: keep the strangers-meet-in-Mumbai start and romance; from Act 2 the Byculla black bag / Project Raat crime thriller takes over (factions: Syndicate, Red Circle, Dockyard Boys, Black File, Crime Branch), Sarang framed into Arthur Road jail while Anna investigates, wedding mid-story, monsoon finale with 5+ endings plus hidden ones. Couple trust system, NPCs that remember you, random city events |
+| NPC dialogue | Written dialogue plus memory (schedules, moods, reactions to past actions); no LLM |
+| Offline partner | The online player can do everything (earn, sleep, shop) except advance the storyline while the other is offline |
+| Map | Expand north to Andheri and Powai |
+| Requested polish | Mobile forced landscape; smaller UI and touch buttons; bag icon; no pixelation; partner shown on minimap and Mindicator; phone app to text and call each other; player-to-player interactions; clothing shop with outfits; joint bank account plus separate ones; better graphics and character motion |
+| Wedding | Both traditions: Maharashtrian mandap and Kerala church wedding, plus haldi, sangeet and reception cutscenes with both families |
+| Story direction | Merge: strangers-meet-in-Mumbai start and romance stay; the Byculla black-bag incident and Project Raat crime thriller take over from Act 2 with factions, jail, Anna investigating, mid-story wedding, monsoon finale, 5+ endings (see docs/STORY.md) |
+| NPC dialogue | Written dialogue plus NPC memory, moods, schedules and reputation (no LLM) |
+| Solo play | When only one of you is online, everything works (jobs, money, sleep, shopping) except the main storyline, which advances only with both online |
+| Map | Expand north to Andheri and east to Powai |
+| Mobile | Landscape only; compact UI |
+| Money | Separate personal accounts plus a joint account both can spend from |
 
 ## Phases
 
@@ -79,6 +100,14 @@ Each phase ends with something playable.
 
 ### Phase 11 — Deployment
 - Always-on server (world keeps running), database instead of JSON, HTTPS domain, backups
+
+## Team and design docs
+
+- **Opus session (main chat):** Creative Director and Lead Architect: game design, story, world,
+  characters, architecture, NPC AI design, economy, missions, relationship system, technical review.
+- **Sonnet session:** implementation, testing and debugging from approved specs.
+- Specs with acceptance criteria live in [docs/design/](docs/design/ARCHITECTURE.md). Change the spec
+  before changing the design.
 
 ## Running locally
 

@@ -1,6 +1,9 @@
 import { STARTING_MONEY } from '../constants.ts';
 import type { PlayerSave, Vec3 } from '../protocol.ts';
 import { DEFAULT_NEEDS } from './needs.ts';
+import { normalizeCrime } from './crime.ts';
+import { normalizePortfolio } from './market.ts';
+import { normalizeRep } from './memory.ts';
 
 export function newSave(id: string, spawn: Vec3): PlayerSave {
   return normalizeSave({ id, position: spawn, yaw: 0, money: STARTING_MONEY, createdAt: Date.now(), lastSeen: 0 } as PlayerSave);
@@ -21,5 +24,10 @@ export function normalizeSave(s: PlayerSave): PlayerSave {
   s.txns ??= [];
   s.vehicles ??= [];
   s.stats ??= {};
+  s.look ??= null;
+  s.wardrobe ??= [];
+  s.portfolio = normalizePortfolio(s.portfolio);
+  s.crime = normalizeCrime(s.crime);
+  s.rep = normalizeRep(s.rep);
   return s;
 }

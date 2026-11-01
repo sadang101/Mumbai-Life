@@ -1,8 +1,10 @@
 import {
-  ITEMS, JOB_BY_ID, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
-  type ActionReq, type FlagValue, type PlayerSave, type QuestDef, type StepDef, type StoryEvent,
+  ITEMS, JOB_BY_ID, OUTFIT_BY_ID, ACCOUNTS, outfitKey, validLook, stageIndex, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
+  type ActionReq, type FlagValue, type PlayerSave, type QuestDef, type SharedState, type StepDef, type StoryEvent,
 } from '@ml/shared';
 import type { Places } from './places.ts';
+import type { GameEvent } from './events.ts';
+import type { ModuleRegistry } from './modules.ts';
 
 export interface LifeHost {
   players: Record<string, PlayerSave>;
@@ -12,6 +14,16 @@ export interface LifeHost {
   notify(id: string, text: string, kind: 'info' | 'money' | 'quest' | 'warn'): void;
   dirty(id: string): void;
   teleport(id: string, p: [number, number, number]): void;
+  shared(): SharedState;
+  sharedChanged(fields: (keyof SharedState)[]): void;
+  lookChanged(id: string): void;
+  /** Server modules (market, crime, memory) asked before Life's own actions. */
+  modules?: ModuleRegistry;
+  emit?(e: GameEvent): void;
+  /** Shop refuses this player (banned); returns the keeper's line. */
+  shopRefuses?(pid: string, shopId: string): string | null;
+  /** Price multiplier at a shop (regular / street-rep discounts). */
+  priceFactor?(pid: string, shopId: string): number;
 }
 
 type Result = { ok: boolean; msg?: string };
@@ -36,7 +48,14 @@ export class Life {
 
   // ------------------------------------------------------------------ money
   /** Pays from cash first, then bank (UPI). Returns false if the player can't afford it. */
-  private pay(s: PlayerSave, amount: number, text: string) {
+  pay(s: PlayerSave, amount: number, text: string) {
+    const sh = this.host.shared();
+    // With "pay from joint account" switched on, shared money is used first.
+    if (s.flags.pay_joint && sh.joint >= amount && amount > 0) {
+      sh.joint -= amount;
+      this.jointTxn(s.id, text, -amount);
+      return true;
+    }
     if (s.money + s.bank < amount) return false;
     const fromCash = Math.min(s.money, amount);
     s.money -= fromCash;
@@ -45,7 +64,7 @@ export class Life {
     return true;
   }
 
-  private earn(s: PlayerSave, amount: number, text: string, acct: 'cash' | 'bank') {
+  earn(s: PlayerSave, amount: number, text: string, acct: 'cash' | 'bank') {
     amount = Math.round(amount);
     if (acct === 'cash') s.money += amount;
     else s.bank += amount;
@@ -53,7 +72,14 @@ export class Life {
     this.host.notify(s.id, `+₹${amount.toLocaleString('en-IN')} · ${text}`, 'money');
   }
 
-  private txn(s: PlayerSave, text: string, amount: number, acct: 'cash' | 'bank') {
+  jointTxn(by: string, text: string, amount: number) {
+    const sh = this.host.shared();
+    sh.jointTxns.unshift({ at: Math.round(this.host.gameMinutes()), text, amount, by });
+    if (sh.jointTxns.length > 80) sh.jointTxns.length = 80;
+    this.host.sharedChanged(['joint', 'jointTxns']);
+  }
+
+  txn(s: PlayerSave, text: string, amount: number, acct: 'cash' | 'bank') {
     s.txns.unshift({ at: Math.round(this.host.gameMinutes()), text, amount, acct });
     if (s.txns.length > 60) s.txns.length = 60;
   }
@@ -62,7 +88,7 @@ export class Life {
   handle(id: string, a: ActionReq): Result {
     const s = this.host.players[id];
     if (!s) return fail('No player');
-    const r = this.dispatch(s, a);
+    const r = this.host.modules?.handle(s, a) ?? this.dispatch(s, a);
     if (r.ok) {
       this.host.dirty(id);
       this.refreshQuests(id);
@@ -138,6 +164,58 @@ export class Life {
         v.fuel += litres;
         return { ok: true, msg: `Filled ${litres.toFixed(1)} L for ₹${Math.round(litres * PETROL_PRICE)}` };
       }
+      case 'look': {
+        const gender = ACCOUNTS.find((a) => a.id === s.id)!.gender;
+        const l = a.look;
+        if (!validLook(l, gender)) return fail('Invalid look');
+        const creating = !s.look;
+        const owned = OUTFIT_BY_ID[l.outfit].starter && (creating || l.hue === 0) || s.wardrobe.includes(outfitKey(l.outfit, l.hue));
+        if (!owned) return fail("You don't own that outfit.");
+        // Face, skin and hair are picked at creation; afterwards only clothes change (the salon comes later).
+        if (!creating && (l.face !== s.look!.face || l.skin !== s.look!.skin || l.hair !== s.look!.hair)) return fail('Visit a salon to change that.');
+        s.look = { face: l.face, outfit: l.outfit, hue: l.hue, skin: l.skin, hair: l.hair };
+        if (creating) for (const o of Object.values(OUTFIT_BY_ID)) if (o.gender === gender && o.starter) s.wardrobe.push(outfitKey(o.id, 0));
+        if (creating && !s.wardrobe.includes(outfitKey(l.outfit, l.hue))) s.wardrobe.push(outfitKey(l.outfit, l.hue));
+        this.host.lookChanged(s.id);
+        return { ok: true, msg: creating ? undefined : 'Changed outfit.' };
+      }
+      case 'buy_outfit': {
+        const o = OUTFIT_BY_ID[a.outfit];
+        const shop = this.places.shops.get(a.shop);
+        if (!o || !shop || shop.kind !== 'clothes') return fail('Not sold here');
+        const gender = ACCOUNTS.find((x) => x.id === s.id)!.gender;
+        if (o.gender !== gender) return fail('Wrong section');
+        if (!Number.isInteger(a.hue) || a.hue < 0 || a.hue > 5) return fail('Unknown colour');
+        const key = outfitKey(o.id, a.hue);
+        if (s.wardrobe.includes(key)) return fail('You already own this.');
+        if (!this.pay(s, o.price, `${o.brand} ${o.name}`)) return fail('Not enough money');
+        s.wardrobe.push(key);
+        s.stats.outfits = (s.stats.outfits ?? 0) + 1;
+        this.questEvent(s.id, 'buy', 'outfit');
+        return { ok: true, msg: `Bought ${o.brand} ${o.name}.` };
+      }
+      case 'joint': {
+        const amt = Math.floor(a.amount);
+        if (!(amt > 0)) return fail('Invalid amount');
+        const sh = this.host.shared();
+        if (a.op === 'deposit') {
+          if (s.bank < amt) return fail('Not enough in your account');
+          s.bank -= amt;
+          sh.joint += amt;
+          this.txn(s, 'To joint account', -amt, 'bank');
+          this.jointTxn(s.id, `Added by ${s.id === 'sarang' ? 'Sarang' : 'Anna'}`, amt);
+        } else {
+          if (sh.joint < amt) return fail('Not enough in the joint account');
+          sh.joint -= amt;
+          s.bank += amt;
+          this.txn(s, 'From joint account', amt, 'bank');
+          this.jointTxn(s.id, `Taken by ${s.id === 'sarang' ? 'Sarang' : 'Anna'}`, -amt);
+        }
+        return OK;
+      }
+      case 'pay_joint':
+        s.flags.pay_joint = !!a.on;
+        return { ok: true, msg: a.on ? 'Purchases now come from the joint account first.' : 'Purchases now come from your own money.' };
       case 'fare': {
         // Uber/auto fares are computed client-side from the route; cap them so a bug can't drain an account.
         const amt = Math.min(2000, Math.max(0, Math.round(a.amount)));
@@ -170,8 +248,11 @@ export class Life {
       const h = toGameTime(this.host.gameMinutes()).hour;
       if (h < shop.hours[0] || h >= shop.hours[1]) return fail('Closed right now');
     }
-    const total = item.price * qty;
+    const refused = this.host.shopRefuses?.(s.id, shopId);
+    if (refused) return fail(refused);
+    const total = Math.round(item.price * qty * (this.host.priceFactor?.(s.id, shopId) ?? 1));
     if (!this.pay(s, total, `${item.name}${qty > 1 ? ` ×${qty}` : ''} · ${shop?.name ?? 'shop'}`)) return fail('Not enough money');
+    this.host.emit?.({ k: 'bought', who: s.id, item: itemId, shop: shopId, price: total });
     if (itemId === 'local_pass') {
       s.flags.pass_until = Math.max(Number(s.flags.pass_until ?? 0), this.day) + 30;
       return { ok: true, msg: `Monthly pass valid until Day ${s.flags.pass_until}.` };
@@ -350,6 +431,7 @@ export class Life {
     s.job.tasksToday++;
     s.stats[`task_${jobId}`] = (s.stats[`task_${jobId}`] ?? 0) + 1;
     this.questEvent(s.id, 'job', jobId);
+    this.host.emit?.({ k: 'job_task', who: s.id, job: jobId, quality: q });
     if (s.job.tasksToday > job.maxTasksPerDay) return { ok: true, msg: 'Done for today: no more pay from this job until tomorrow.' };
     let pay = job.payPerTask * (1 + bonus);
     if (jobId === 'delivery') pay += Math.min(140, Math.max(0, distance) * 0.12) + (q > 0.8 ? 20 + Math.random() * 30 : 0);
@@ -367,6 +449,11 @@ export class Life {
     return q.who === 'each' || q.who === 'both' || q.who === pid;
   }
 
+  /** The main story only moves forward while both of you are online (solo play is for life, work and side activities). */
+  private storyOpen(q: QuestDef, pid: string) {
+    return q.solo || this.host.online(this.host.partnerOf(pid));
+  }
+
   private requirementsMet(q: QuestDef, s: PlayerSave) {
     const r = q.requires;
     if (!r) return true;
@@ -382,7 +469,7 @@ export class Life {
   refreshQuests(pid: string) {
     const s = this.host.players[pid];
     for (const q of QUESTS) {
-      if (s.quests[q.id] || !this.questMatches(q, pid) || !this.requirementsMet(q, s)) continue;
+      if (s.quests[q.id] || !this.questMatches(q, pid) || !this.requirementsMet(q, s) || !this.storyOpen(q, pid)) continue;
       s.quests[q.id] = { step: 0, startedAt: this.host.gameMinutes() };
       if (q.who === 'both') {
         const other = this.host.players[this.host.partnerOf(pid)];
@@ -422,9 +509,17 @@ export class Life {
         if (r?.mood) s.needs.mood = Math.max(0, Math.min(100, s.needs.mood + r.mood));
         if (r?.flags) Object.assign(s.flags, r.flags);
         if (r?.skill) s.skills[r.skill[0]] = Math.min(100, (s.skills[r.skill[0]] ?? 0) + r.skill[1]);
+        if (r?.stage) {
+          const sh = this.host.shared();
+          if (stageIndex(r.stage) > stageIndex(sh.stage)) {
+            sh.stage = r.stage;
+            this.host.sharedChanged(['stage']);
+          }
+        }
         if (q.id === 'p2_room' && s.rentDueDay == null) s.rentDueDay = 10;
         this.host.notify(id, `Completed: ${q.title}${q.outro ? ` — ${q.outro}` : ''}`, 'quest');
       }
+      this.host.emit?.({ k: 'story', who: id, quest: q.id, step: prog.step });
       this.host.dirty(id);
     };
     apply(pid);
@@ -437,6 +532,7 @@ export class Life {
   /** Something happened (bought/ate/cooked/worked/talked...). Advance any step waiting for it. */
   questEvent(pid: string, kind: string, value: string) {
     for (const { q, step, prog } of this.active(pid)) {
+      if (!this.storyOpen(q, pid)) continue;
       let hit = false;
       switch (step.k) {
         case 'buy': hit = kind === 'buy' && step.item === value; break;
@@ -456,6 +552,8 @@ export class Life {
         case 'ride_train': hit = kind === 'ride_train' && (!step.to || step.to === value); break;
         case 'talk': hit = kind === 'talk' && step.dialogue === value; break;
         case 'call': hit = kind === 'talk' && step.dialogue === value; break;
+        case 'bail_paid': hit = kind === 'bail_paid' && (!step.who || step.who === value); break;
+        case 'visit': hit = kind === 'visit'; break;
       }
       if (hit) this.advance(pid, q);
     }
@@ -466,6 +564,7 @@ export class Life {
       // Choices set flags; a negative amount is something the player paid during the conversation.
       const money = Math.round(ev.money ?? 0);
       if (money < 0 && !this.pay(s, -money, `Paid · ${NPC_BY_ID[ev.npc]?.name ?? ev.npc}`)) return fail('Not enough money');
+      if (money < 0) this.host.emit?.({ k: 'paid', who: s.id, to: ev.npc, amount: -money });
       if (money > 0) this.earn(s, Math.min(money, 5000), NPC_BY_ID[ev.npc]?.name ?? 'Gift', 'cash');
       for (const [k, v] of Object.entries(ev.choices ?? {})) {
         if (typeof v === 'number' && typeof s.flags[k] === 'number') s.flags[k] = (s.flags[k] as number) + v;
@@ -477,6 +576,7 @@ export class Life {
         s.flags.has_home = true;
         s.rentDueDay ??= 10;
       }
+      this.host.emit?.({ k: 'talked', who: s.id, npc: ev.npc, dialogue: ev.dialogue, choices: ev.choices ?? {}, mem: ev.mem });
       this.questEvent(s.id, 'talk', ev.dialogue);
     } else if (ev.k === 'app') this.questEvent(s.id, 'app', ev.app);
     else if (ev.k === 'goto') this.questEvent(s.id, 'goto', ev.place);
@@ -492,10 +592,12 @@ export class Life {
     const s = this.host.players[pid];
     const t = toGameTime(this.host.gameMinutes());
     for (const { q, step } of this.active(pid)) {
+      if (!this.storyOpen(q, pid)) continue;
       let hit = false;
       switch (step.k) {
         case 'money': hit = s.money + s.bank >= step.amount; break;
         case 'flag': hit = !!s.flags[step.flag]; break;
+        case 'in_jail': hit = !!s.crime.jail; break;
         case 'take_job': hit = !!s.job.id && (!step.job || s.job.id === step.job); break;
         case 'wait':
           hit = (!step.day || t.day >= step.day) && (!step.hour || (t.hour >= step.hour[0] && t.hour < step.hour[1]));

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { toGameTime } from '@ml/shared';
 import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
 import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
 import { VAT_CLIP, bakeAvatar, type BakedAvatar } from '../characters/VAT.ts';
+import type { Physics } from '../engine/Physics.ts';
 import type { Interactions } from '../game/Interactions.ts';
-import type { Lane, RoadNetwork } from './RoadNetwork.ts';
+import { PAVEMENT_HEIGHT, pavementOffset, pavementWidth, type Lane, type RoadNetwork } from './RoadNetwork.ts';
+
+interface Crossing { x0: number; z0: number; x1: number; z1: number; t: number; len: number }
 
 interface Ped {
   id: number;
@@ -12,11 +16,14 @@ interface Ped {
   walking: boolean;
   lane: Lane | null;
   s: number;
+  /** Which footpath: +1 left of the lane's travel direction, -1 right. */
   side: number;
   speed: number;
   x: number;
   z: number;
   y: number;
+  /** Height to ease towards (footpath top or road). */
+  ty: number;
   yaw: number;
   clip: number;
   phase: number;
@@ -25,6 +32,20 @@ interface Ped {
   attention: number;
   police: boolean;
   alive: boolean;
+  /** Walking straight across a junction to the next lane's footpath. */
+  cross: Crossing | null;
+  /** Current walking speed after slowing for people ahead (drives the walk animation). */
+  cur: number;
+  /** Keep-left lean within the footpath (0..1). */
+  lean: number;
+  /** Sideways dodge (metres, + = left of travel), eased towards a target each frame. */
+  dodge: number;
+  /** Seconds until the next look-ahead for walls and height. */
+  checkT: number;
+  /** Footpath ahead was blocked and we already moved to the other side of this road. */
+  flipped: boolean;
+  /** Times we turned back on this lane because both footpaths were blocked (two = give up). */
+  reversed: number;
 }
 
 export interface CrowdOptions {
@@ -39,6 +60,12 @@ export interface CrowdOptions {
 }
 
 const NEAR_DIST = 18;
+const ROAD_Y = 0.04;
+/** Pedestrians closer than this push apart. */
+const PERSONAL = 0.75;
+/** Kinematic capsules for the nearest people, so the player can't walk through them. */
+const CAPSULES = 24;
+const HASH_CELL = 2;
 const LINES = [
   'Bhai, which side is the station?', 'Arre, watch where you\'re walking!', 'Kya re, kaisa hai?', 'Today\'s heat is too much, no?',
   'My train is late again. Every day the same story.', 'You want the best vada pav? Go to the stall near the signal.',
@@ -57,6 +84,8 @@ function density(hour: number) {
   return 0.45;
 }
 
+const hashKey = (x: number, z: number) => Math.floor(x / HASH_CELL) * 73856093 ^ Math.floor(z / HASH_CELL) * 19349663;
+
 export class Crowd {
   readonly group = new THREE.Group();
   private baked: BakedAvatar[] = [];
@@ -68,11 +97,21 @@ export class Crowd {
   private spawnTimer = 0;
   private tmp = new THREE.Matrix4();
   private q = new THREE.Quaternion();
+  private v = new THREE.Vector3();
+  private one = new THREE.Vector3(1, 1, 1);
   private clock = 0;
   private ready = false;
   private loadingNear = 0;
+  private hash = new Map<number, Ped[]>();
+  private physics: Physics | null = null;
+  private capsules: RAPIER.RigidBody[] = [];
+  private capsuleOwner: (Ped | null)[] = [];
+  private crossers: THREE.Vector3[] = [];
+  private crosserCount = 0;
   /** People in the world the crowd should keep clear of. */
   avoid: () => THREE.Vector3[] = () => [];
+  /** Is (x, z) inside or within `margin` m of a building? Set by the game once chunks exist. */
+  blocked: (x: number, z: number, margin: number) => boolean = () => false;
   onTalk?: (name: string, line: string) => void;
 
   constructor(
@@ -84,6 +123,15 @@ export class Crowd {
     private policePosts: THREE.Vector3[],
     private opts: CrowdOptions,
   ) {}
+
+  /** Gives the nearest people solid capsules so the player bumps into them instead of walking through. */
+  attachPhysics(physics: Physics) {
+    this.physics = physics;
+    for (let i = 0; i < CAPSULES; i++) {
+      this.capsules.push(physics.addPedCapsule(0.55, 0.28));
+      this.capsuleOwner.push(null);
+    }
+  }
 
   /** Bakes the crowd avatars in the background; people start appearing as soon as the first is ready. */
   async init() {
@@ -121,6 +169,37 @@ export class Crowd {
     return this.peds.length;
   }
 
+  /** People currently crossing a junction (traffic yields to them). */
+  crossing(): THREE.Vector3[] {
+    return this.crossers.slice(0, this.crosserCount);
+  }
+
+  private newPed(init: Partial<Ped> & Pick<Ped, 'x' | 'z'>): Ped {
+    return {
+      id: this.nextId++, avatar: Math.floor(Math.random() * this.baked.length), walking: true, lane: null, s: 0, side: 1, speed: 1.2,
+      y: ROAD_Y, ty: ROAD_Y, yaw: 0, clip: VAT_CLIP.walk, phase: Math.random() * 10, near: null, attention: 0, police: false, alive: true,
+      cross: null, cur: 0, lean: 0.35 + Math.random() * 0.45, dodge: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
+      ...init,
+    };
+  }
+
+  private crowdedAt(x: number, z: number, r: number) {
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      for (const o of this.hash.get(hashKey(x + dx * HASH_CELL, z + dz * HASH_CELL)) ?? []) if (Math.hypot(o.x - x, o.z - z) < r) return true;
+    }
+    return false;
+  }
+
+  /** Footpath point for a lane position on the given side, or null when a building sits on it. */
+  private footpathPoint(p: Ped, side: number, s: number, out: { x: number; z: number; yaw: number }) {
+    const e = this.roads.edges[p.lane!.edge];
+    const prev = p.side;
+    p.side = side;
+    this.roads.sample(p.lane!, s, this.walkOffset(p, e.w), out);
+    p.side = prev;
+    return this.blocked(out.x, out.z, 0.25) ? null : out;
+  }
+
   private spawnWalker(focus: THREE.Vector3, minR: number, maxR: number) {
     const a = Math.random() * Math.PI * 2, r = minR + Math.random() * (maxR - minR);
     const near = this.roads.nearest(focus.x + Math.cos(a) * r, focus.z + Math.sin(a) * r, 60);
@@ -128,28 +207,39 @@ export class Crowd {
     const e = this.roads.edges[near.edge];
     if (e.len < 8) return;
     const fwd = Math.random() < 0.5;
-    this.peds.push({
-      id: this.nextId++, avatar: Math.floor(Math.random() * this.baked.length), walking: true,
-      lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s, side: Math.random() < 0.5 ? 1 : -1,
-      speed: 1.0 + Math.random() * 0.5, x: near.x, z: near.z, y: 0, yaw: 0, clip: VAT_CLIP.walk, phase: Math.random() * 10,
-      near: null, attention: 0, police: false, alive: true,
-    });
+    const p = this.newPed({ lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s, side: Math.random() < 0.5 ? 1 : -1, speed: 1.0 + Math.random() * 0.5, x: near.x, z: near.z });
+    const pos = { x: 0, z: 0, yaw: 0 };
+    if (!this.footpathPoint(p, p.side, p.s, pos)) {
+      if (!this.footpathPoint(p, -p.side, p.s, pos)) return;
+      p.side = -p.side;
+    }
+    if (this.crowdedAt(pos.x, pos.z, 1.2)) return;
+    p.x = pos.x;
+    p.z = pos.z;
+    p.yaw = pos.yaw;
+    this.peds.push(p);
   }
 
-  /** People standing around stations and shops: on the phone, waiting, chatting in pairs. */
+  /** People standing around stations: on the phone, waiting, chatting in pairs. They stand on the outer half of a footpath. */
   private spawnStander(focus: THREE.Vector3) {
     const st = this.stations.filter((s) => Math.hypot(s.x - focus.x, s.z - focus.z) < 220);
     if (!st.length) return;
     const s = st[Math.floor(Math.random() * st.length)];
-    const x = s.x + (Math.random() - 0.5) * 70, z = s.z + (Math.random() - 0.5) * 70;
-    if (Math.hypot(x - focus.x, z - focus.z) < 12) return;
-    const y = this.groundAt(x, z, 4);
+    const near = this.roads.nearest(s.x + (Math.random() - 0.5) * 80, s.z + (Math.random() - 0.5) * 80, 40);
+    if (!near) return;
+    const e = this.roads.edges[near.edge];
+    const pw = pavementWidth(e.w);
+    if (pw < 2) return;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const pos = this.roads.sample({ edge: near.edge, fwd: true }, near.s, side * (e.w / 2 + pw * 0.8));
+    const x = pos.x, z = pos.z;
+    if (Math.hypot(x - focus.x, z - focus.z) < 12 || this.crowdedAt(x, z, 1.6) || this.blocked(x, z, 0.6)) return;
+    const g = this.groundAt(x, z, 1.2);
+    const y = g > 0.1 && g < 0.5 ? g : PAVEMENT_HEIGHT;
     const pair = Math.random() < 0.35;
-    const yaw = Math.random() * Math.PI * 2;
-    const make = (dx: number, dz: number, yy: number, clip: number) => this.peds.push({
-      id: this.nextId++, avatar: Math.floor(Math.random() * this.baked.length), walking: false, lane: null, s: 0, side: 1,
-      speed: 0, x: x + dx, z: z + dz, y, yaw: yy, clip, phase: Math.random() * 10, near: null, attention: 0, police: false, alive: true,
-    });
+    // Face along the street (or each other when chatting)
+    const yaw = pos.yaw + (Math.random() < 0.5 ? 0 : Math.PI);
+    const make = (dx: number, dz: number, yy: number, clip: number) => this.peds.push(this.newPed({ walking: false, speed: 0, x: x + dx, z: z + dz, y, ty: y, yaw: yy, clip }));
     if (pair) {
       const dx = Math.sin(yaw) * 0.6, dz = Math.cos(yaw) * 0.6;
       make(-dx, -dz, yaw, VAT_CLIP.talk);
@@ -165,11 +255,32 @@ export class Crowd {
     if (!near) return;
     const e = this.roads.edges[near.edge];
     const fwd = Math.random() < 0.5;
-    this.peds.push({
-      id: this.nextId++, avatar: -1, walking: true, lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s,
-      side: Math.random() < 0.5 ? 1 : -1, speed: 0.9, x: near.x, z: near.z, y: 0, yaw: 0, clip: VAT_CLIP.walk, phase: 0,
-      near: null, attention: 0, police: true, alive: true,
-    });
+    const p = this.newPed({ avatar: -1, lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s, side: Math.random() < 0.5 ? 1 : -1, speed: 0.9, x: near.x, z: near.z, phase: 0, police: true });
+    const pos = { x: 0, z: 0, yaw: 0 };
+    if (!this.footpathPoint(p, p.side, p.s, pos)) {
+      if (!this.footpathPoint(p, -p.side, p.s, pos)) return;
+      p.side = -p.side;
+    }
+    p.x = pos.x;
+    p.z = pos.z;
+    p.yaw = pos.yaw;
+    this.peds.push(p);
+  }
+
+  /**
+   * Sideways offset from the lane centreline (+ = left of travel): the middle of the chosen footpath,
+   * leaning left within it, plus any dodge; kept inside the footpath (SPRINT_STREETS §1). Gullies
+   * (no footpath) are walked along their edge, as in the real city.
+   */
+  private walkOffset(p: Ped, w: number) {
+    const pw = pavementWidth(w);
+    if (!pw) return p.side * pavementOffset(w) + Math.max(-0.3, Math.min(0.3, p.dodge));
+    const lo = w / 2 + 0.28, hi = w / 2 + pw - 0.28;
+    // Leaning left means further out on the left footpath and closer to the kerb on the right one.
+    let m = pavementOffset(w) + (p.lean - 0.5) * (pw - 0.56) * p.side;
+    m += p.dodge * p.side;
+    m = Math.max(lo, Math.min(hi, m));
+    return p.side * m;
   }
 
   update(dt: number, focus: THREE.Vector3, gameMinutes: number, active: boolean) {
@@ -178,6 +289,7 @@ export class Crowd {
     if (!this.ready || !active) {
       for (const b of this.batches) b.mesh.count = 0;
       for (const p of this.peds) if (p.near) p.near.root.visible = false;
+      this.parkCapsules();
       return;
     }
     const hour = toGameTime(gameMinutes).hour;
@@ -193,6 +305,14 @@ export class Crowd {
       }
       if (far) far.alive = false;
     }
+    // Spatial hash of last frame's positions for spacing and spawn checks.
+    this.hash.clear();
+    for (const p of this.peds) {
+      const k = hashKey(p.x, p.z);
+      let list = this.hash.get(k);
+      if (!list) this.hash.set(k, (list = []));
+      list.push(p);
+    }
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.peds.length < target) {
       this.spawnTimer = 0.02;
@@ -203,6 +323,7 @@ export class Crowd {
     }
     const avoid = this.avoid();
     const pos = { x: 0, z: 0, yaw: 0 };
+    this.crosserCount = 0;
     for (const p of this.peds) {
       const d = Math.hypot(p.x - focus.x, p.z - focus.z);
       if (d > 190 || (this.peds.length > target * 1.15 && d > 120 && !p.police)) { p.alive = false; continue; }
@@ -213,45 +334,95 @@ export class Crowd {
         continue;
       }
       if (!p.walking || !p.lane) continue;
-      // Step aside or wait for people in the way
-      let slow = 1;
-      for (const o of avoid) {
-        const dx = o.x - p.x, dz = o.z - p.z;
+
+      // ---- keep clear of players and other people (steering, not physics)
+      const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+      let slow = 1, dodgeTo = 0;
+      const steer = (ox: number, oz: number, radius: number, oncoming: boolean, still: boolean) => {
+        const dx = ox - p.x, dz = oz - p.z;
         const dd = Math.hypot(dx, dz);
-        if (dd < 1.6) {
-          const ahead = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw);
-          if (ahead > 0) slow = Math.min(slow, Math.max(0, (dd - 0.6) / 1.0));
+        if (dd > radius + 1.6) return;
+        const ahead = dx * fx + dz * fz;
+        const lat = dx * fz - dz * fx; // + = obstacle to our left
+        if (ahead > -0.2 && ahead < radius + 1.4 && Math.abs(lat) < radius + 0.15) {
+          if (oncoming) dodgeTo = Math.max(dodgeTo, 0.55); // both keep left
+          else if (still) dodgeTo = lat > 0 ? Math.min(dodgeTo, -0.7) : Math.max(dodgeTo, 0.7);
+          else if (ahead > 0) slow = Math.min(slow, Math.max(0, (dd - radius * 0.7) / 0.6)); // follow
+        }
+        if (dd < radius * 0.75 && ahead > 0) slow = Math.min(slow, 0.15);
+      };
+      for (const o of avoid) steer(o.x, o.z, 1.0, false, true);
+      for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+        for (const o of this.hash.get(hashKey(p.x + dx * HASH_CELL, p.z + dz * HASH_CELL)) ?? []) {
+          if (o === p) continue;
+          const oncoming = o.walking && Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < -0.3;
+          steer(o.x, o.z, PERSONAL, oncoming, !o.walking || o.attention > 0);
         }
       }
-      p.s += p.speed * slow * dt;
+      p.dodge += (dodgeTo - p.dodge) * Math.min(1, dt * 3);
+      p.cur = p.speed * slow;
+      const step = p.cur * dt;
+
+      // ---- crossing a junction: straight line to the next footpath
+      if (p.cross) {
+        const c = p.cross;
+        c.t += step;
+        const f = Math.min(1, c.t / c.len);
+        p.x = c.x0 + (c.x1 - c.x0) * f;
+        p.z = c.z0 + (c.z1 - c.z0) * f;
+        const yaw = Math.atan2(c.x1 - c.x0, c.z1 - c.z0);
+        p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, dt * 8);
+        p.ty = ROAD_Y;
+        p.y += (p.ty - p.y) * Math.min(1, dt * 10);
+        if (f >= 1) p.cross = null;
+        else this.noteCrosser(p);
+        continue;
+      }
+
+      p.s += step;
       const len = this.roads.laneLength(p.lane);
       if (p.s >= len) {
-        const end = this.roads.laneEnd(p.lane);
-        let options = this.roads.lanesFrom(end).filter((l) => l.edge !== p.lane!.edge);
-        if (!options.length) options = this.roads.lanesFrom(end);
-        // Commuters: drift towards (morning) or away from (evening) the nearest station
-        if (commute && options.length > 1 && Math.random() < 0.6) {
-          const st = this.nearestStation(p.x, p.z);
-          if (st) {
-            options.sort((a, b) => {
-              const ea = this.roads.nodePos(this.roads.laneEnd(a)), eb = this.roads.nodePos(this.roads.laneEnd(b));
-              const da = Math.hypot(ea.x - st.x, ea.y - st.z), db = Math.hypot(eb.x - st.x, eb.y - st.z);
-              return commute * (da - db);
-            });
-            options = [options[0]];
-          }
-        }
-        const next = options[Math.floor(Math.random() * options.length)];
-        if (!next) { p.alive = false; continue; }
-        p.s -= len;
-        p.lane = next;
+        if (!this.turnAtJunction(p, commute, pos)) continue;
+        if (p.cross) continue;
       }
       const e = this.roads.edges[p.lane.edge];
-      this.roads.sample(p.lane, p.s, p.side * (e.w / 2 + 1.3), pos);
+
+      // ---- look ahead for walls (footpath cut by a building), other roads and the surface height
+      p.checkT -= dt;
+      if (p.checkT <= 0) {
+        p.checkT = 0.3 + Math.random() * 0.25;
+        const ahead = Math.min(len, p.s + 2.5);
+        this.roads.sample(p.lane, ahead, this.walkOffset(p, e.w), pos);
+        const onRoad = this.roads.onCarriageway(pos.x, pos.z, p.lane.edge, 0.2);
+        if (onRoad && len - p.s < 22) {
+          // Near the end of the block: the junction starts here, so cross now.
+          if (!this.turnAtJunction(p, commute, pos)) continue;
+          if (p.cross) continue;
+        } else if (onRoad || this.blocked(pos.x, pos.z, 0.25)) {
+          // Mid-block the footpath is cut (parallel road, or a building on the pavement): walk across
+          // to the other footpath if it's clear, otherwise turn back; give up after two U-turns.
+          if (!p.flipped && this.footpathPoint(p, -p.side, ahead, pos)) {
+            p.side = -p.side;
+            p.flipped = true;
+            const gap = Math.hypot(pos.x - p.x, pos.z - p.z);
+            if (gap > 0.6) p.cross = { x0: p.x, z0: p.z, x1: pos.x, z1: pos.z, t: 0, len: gap };
+            p.s = ahead;
+            continue;
+          }
+          if (++p.reversed > 2) { p.alive = false; continue; }
+          p.lane = { edge: p.lane.edge, fwd: !p.lane.fwd };
+          p.s = len - p.s;
+          p.side = -p.side;
+          p.flipped = false;
+        }
+        const g = this.groundAt(p.x, p.z, 1.2);
+        p.ty = g > 0.1 && g < 0.5 ? g : pavementWidth(e.w) ? PAVEMENT_HEIGHT : ROAD_Y;
+      }
+      this.roads.sample(p.lane, p.s, this.walkOffset(p, e.w), pos);
       p.x = pos.x;
       p.z = pos.z;
       p.yaw += Math.atan2(Math.sin(pos.yaw - p.yaw), Math.cos(pos.yaw - p.yaw)) * Math.min(1, dt * 6);
-      p.y = 0.035;
+      p.y += (p.ty - p.y) * Math.min(1, dt * 10);
     }
     this.peds = this.peds.filter((p) => {
       if (!p.alive && p.near) this.releaseNear(p);
@@ -259,6 +430,67 @@ export class Crowd {
     });
     this.updateNear(dt, focus);
     this.writeBatches(focus);
+  }
+
+  /**
+   * Picks the next lane at the junction ahead and walks straight to the first clear footpath point on
+   * it (crossing the road if it's on the far side). Returns false if the person has nowhere to go.
+   */
+  private turnAtJunction(p: Ped, commute: number, pos: { x: number; z: number; yaw: number }) {
+    const lane = p.lane!;
+    const end = this.roads.laneEnd(lane);
+    let options = this.roads.lanesFrom(end).filter((l) => l.edge !== lane.edge);
+    if (!options.length) options = this.roads.lanesFrom(end);
+    // Commuters: drift towards (morning) or away from (evening) the nearest station
+    if (commute && options.length > 1 && Math.random() < 0.6) {
+      const st = this.nearestStation(p.x, p.z);
+      if (st) {
+        options.sort((a, b) => {
+          const ea = this.roads.nodePos(this.roads.laneEnd(a)), eb = this.roads.nodePos(this.roads.laneEnd(b));
+          const da = Math.hypot(ea.x - st.x, ea.y - st.z), db = Math.hypot(eb.x - st.x, eb.y - st.z);
+          return commute * (da - db);
+        });
+        options = [options[0], ...options.slice(1).sort(() => Math.random() - 0.5)];
+      }
+    } else options = options.slice().sort(() => Math.random() - 0.5);
+    // Try each candidate lane (preferred first): the first footpath point past the junction's other
+    // carriageways must be clear of buildings; try our side, then the far side.
+    for (const next of options) {
+      const ne = this.roads.edges[next.edge];
+      const nlen = this.roads.laneLength(next);
+      const prevLane = p.lane;
+      p.lane = next;
+      for (const side of [p.side, -p.side]) {
+        let s0 = 0.5, clear = false;
+        const prevSide = p.side;
+        p.side = side;
+        for (let s = 0.5; s < Math.min(nlen - 1, 24); s += 1.5) {
+          this.roads.sample(next, s, this.walkOffset(p, ne.w), pos);
+          s0 = s;
+          if (!this.roads.onCarriageway(pos.x, pos.z, next.edge, 0.2)) { clear = true; break; }
+        }
+        p.side = prevSide;
+        if (!clear || !this.footpathPoint(p, side, s0, pos)) continue;
+        p.side = side;
+        p.flipped = false;
+        p.reversed = 0;
+        p.dodge = 0;
+        p.s = s0;
+        const gap = Math.hypot(pos.x - p.x, pos.z - p.z);
+        if (gap > 0.6) p.cross = { x0: p.x, z0: p.z, x1: pos.x, z1: pos.z, t: 0, len: gap };
+        return true;
+      }
+      p.lane = prevLane;
+    }
+    p.alive = false;
+    return false;
+  }
+
+  private noteCrosser(p: Ped) {
+    let v = this.crossers[this.crosserCount];
+    if (!v) this.crossers.push((v = new THREE.Vector3()));
+    v.set(p.x, p.y, p.z);
+    this.crosserCount++;
   }
 
   private nearestStation(x: number, z: number) {
@@ -270,7 +502,15 @@ export class Crowd {
     return bd < 1500 ? best : null;
   }
 
-  /** Swap the closest people to full animated characters (and back when they walk away). */
+  private parkCapsules() {
+    for (let i = 0; i < this.capsules.length; i++) {
+      if (!this.capsuleOwner[i]) continue;
+      this.capsuleOwner[i] = null;
+      this.capsules[i].setTranslation({ x: 0, y: -1000 - i * 3, z: 0 }, false);
+    }
+  }
+
+  /** Swap the closest people to full animated characters (and back when they walk away); give the nearest solid capsules. */
   private updateNear(dt: number, focus: THREE.Vector3) {
     const sorted = this.peds.map((p) => ({ p, d: Math.hypot(p.x - focus.x, p.z - focus.z) })).sort((a, b) => a.d - b.d);
     for (let i = 0; i < sorted.length; i++) {
@@ -286,7 +526,7 @@ export class Crowd {
         if (p.walking && p.attention <= 0) {
           c.setAction(null);
           c.setAnim('walk');
-          c.update(dt, p.speed);
+          c.update(dt, p.cur);
         } else {
           c.setAnim('idle');
           const act: ActionName | null = p.attention > 0 ? 'talk' : p.clip === VAT_CLIP.phone ? 'phone_text' : p.clip === VAT_CLIP.talk ? 'talk' : null;
@@ -294,6 +534,22 @@ export class Crowd {
           c.update(dt, 0);
         }
       }
+    }
+    for (let i = 0; i < this.capsules.length; i++) {
+      const p = sorted[i]?.d < 30 ? sorted[i].p : null;
+      const body = this.capsules[i];
+      if (!p) {
+        if (this.capsuleOwner[i]) {
+          this.capsuleOwner[i] = null;
+          body.setTranslation({ x: 0, y: -1000 - i * 3, z: 0 }, false);
+        }
+        continue;
+      }
+      const at = { x: p.x, y: p.y + 0.83, z: p.z };
+      // A capsule that changes owner teleports; one that follows its person moves kinematically.
+      if (this.capsuleOwner[i] !== p) body.setTranslation(at, false);
+      else body.setNextKinematicTranslation(at);
+      this.capsuleOwner[i] = p;
     }
   }
 
@@ -341,11 +597,11 @@ export class Crowd {
       if (!b) continue;
       const i = counts[p.avatar]++;
       this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.yaw);
-      this.tmp.compose(new THREE.Vector3(p.x, p.y, p.z), this.q, new THREE.Vector3(1, 1, 1));
+      this.tmp.compose(this.v.set(p.x, p.y, p.z), this.q, this.one);
       b.mesh.setMatrixAt(i, this.tmp);
       const walkSpeed = 1.15;
       const moving = p.walking && p.attention <= 0;
-      b.anim.setXYZW(i, moving ? VAT_CLIP.walk : p.clip, p.phase, moving ? p.speed / walkSpeed : 1, 0);
+      b.anim.setXYZW(i, moving ? VAT_CLIP.walk : p.clip, p.phase, moving ? p.cur / walkSpeed : 1, 0);
     }
     this.batches.forEach((b, k) => {
       b.mesh.count = counts[k];

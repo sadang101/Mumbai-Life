@@ -1,3 +1,88 @@
+# Streets & graphics sprint (1 Nov 2026, Opus lead + Sonnet)
+
+Specs: `docs/design/` (architecture, economy, NPC memory, market, crime/jail, missions, relationship,
+and this sprint: `SPRINT_STREETS.md`).
+
+- **Cursor fixed.** You couldn't look around because invisible full-screen layers (fade, dialogue)
+  were catching the click that locks the mouse. Click the game once and the mouse look works.
+- **Open shopfronts.** Every shop bay shows a lit interior with real depth (a fake room drawn in the
+  shader, no extra cost): clothing racks, cake and sweet counters, white pharmacy shelves with a green
+  cross, jewellery cases, salon mirrors, eateries with menu boards. Not interactive, just alive.
+- **Black buildings fixed.** A hashing bug left about half the buildings without a colour.
+- **Graphics.** Stronger sun with softer sky fill (real shadows and form), less haze, ambient occlusion
+  on High (soft contact shadows at wall bases, doorways, kerbs), and a light colour grade on High.
+- **Footpaths** (Sonnet): raised 15 cm footpaths with kerbs (black/yellow on main roads) on every road
+  wider than 4 m, lamps and trees on them, pedestrians walk on them and only cross at junctions.
+- **Collisions** (Sonnet): pedestrians keep apart and keep left, and you can no longer walk through them.
+- **Anna interactions v2** (Sonnet, done):
+  - **Hold hands:** walk or run together; the follower stays at your side (measured within 0.13 m at
+    running speed). Either of you presses E to let go.
+  - **Pick up** (close friends or more): a bridal carry; the carrier walks at 70% and can't run.
+    E puts her down.
+  - **Give from your bag** (press I near your partner): the item visibly travels from hand to hand,
+    checked by the server (partner online, within 4 m, item owned).
+  - Known rough edges: the arm poses for carrying were tuned by hand, so hands may not meet the body
+    exactly; the follower's stride can look slightly uneven; carrying doesn't stop you on stairs; the
+    link ends if one of you minimises the game (the other walks more than 4.5 m away).
+- **NPC memory** (Sonnet, built, not yet checked against its spec): a server module that tracks trust,
+  facts and reputation from game events, plus dialogue lines and choices that only appear under
+  conditions (trust, flags, relationship stage). Debug commands: `/npc fatima`, `/rep`.
+- **Bigger map**: Kurla, Wadala, Chembur, Santacruz, Vile Parle, the airport, Andheri, Ghatkopar,
+  Powai. 52,000 buildings, 1,773 shops (308 clothing stores), lines extended to Andheri and Ghatkopar.
+- **Market** (Sonnet, Phase 6, mostly done and parked): the Badhao app with 40 parody stocks, news,
+  candles and an options chain. The 100-day simulation passes (index stays within 0.9×–1.1×, about
+  0.02 ms per game minute). Not yet checked in the browser: option profit/loss, the order-size cap,
+  and prices surviving a server restart.
+
+- **Engineering principles** (`docs/design/PRINCIPLES.md`), drawn from *Game Engine Architecture*,
+  *Game Programming Patterns* and *The Art of Game Design*: a 16.6 ms frame budget, layered clocks,
+  no garbage in hot paths, collision layers, the patterns we use (and where), a player state-machine
+  spec, and 12 design lenses applied to this game with decisions.
+- **Physics now runs in fixed 60 Hz steps** with smooth interpolated rendering: jumps, walking and
+  collisions behave the same at 30, 60 or 144 fps (measured: jump height 0.633 m every time; the old
+  variable step gave 0.55 m at 20 fps).
+- **F3 shows a frame profiler**: fps, hitches, milliseconds per system against its budget, draw calls,
+  triangles, memory.
+- **Less work per frame**: the minimap redraws only when something changed; traffic no longer creates
+  garbage every frame.
+- **New Act 1 chapter, "The Missing Package"** (co-op, Day 8+, night): a parcel at the chawl gate,
+  two men from a black car come for it. Your choices are remembered for Act 2. (Written and
+  typechecked; not yet played through.)
+
+Next session: finish the performance pass with F3 numbers, the player state machine
+(PRINCIPLES.md §C), then NPC memory and crime/jail per their specs.
+
+# Polish pass (1 Nov 2026, after your first look)
+
+- **Phones play landscape only.** Entering the game goes full screen and locks sideways where the
+  browser allows (Android). iPhones show a "turn your phone sideways" screen when held upright.
+- **Smaller, sharper UI.** The HUD, minimap, needs and touch buttons are smaller. Touch buttons use
+  icons, including a 🎒 bag, and PCs get a bag button next to the phone.
+- **No more jagged edges.** High quality was losing antialiasing through the bloom pass; Medium and Low
+  now render at a higher resolution with antialiasing.
+- **Character creator** at first login: face and hairstyle, skin tone, hair colour, starter outfit.
+  Faces from any model sit on any outfit's body.
+- **Clothing stores** at real shop locations, with try-on: 21 outfits from parody brands, each in
+  6 colourways. A **wardrobe** next to your bed changes what you wear.
+- **You two can interact.** Walk up to each other and press E: wave, namaste, high five, dance, share a
+  joke, hug, hold hands, kiss, ask out. These unlock with your relationship stage (strangers → friends →
+  close → dating → engaged → married). Doing things together raises your **bond**.
+- **Messages app** for texting each other (works while the other is offline), with **voice calls**
+  between your browsers. Calls need https:// or localhost; on plain http over Wi-Fi the browser
+  blocks the microphone, so they fully work once the game is hosted.
+- **Joint account** in the Bank app: add or take money, and an option to pay for things from it first.
+- **See each other on the map**: the partner shows with their name on Mindicator, the minimap edge
+  points to them, and indoors they show at the chawl.
+- **Character motion:** leaning into turns, turning the head to look at each other, idle glances.
+- **Story merged with your crime-thriller concept** (see `docs/STORY.md`): the Byculla black bag,
+  Project Raat, five factions, Anna's missing uncle, the inside man, Anna's kidnapping, the monsoon
+  finale with five endings plus hidden ones. NPCs remember what you did.
+- **Anna now starts at CSMT** with her own opening chapter (porter, UTS ticket, first local to Dadar).
+- **The story moves only when you're both online.** Alone you can still work, shop, sleep and explore.
+  The arrival chapters are the exception.
+- **Map grows** to Kurla, Wadala, Santacruz, Vile Parle, the airport, Andheri, Ghatkopar and Powai,
+  with the Western, Central and Harbour lines extended.
+
 # Handoff: Phases 1–4 (built overnight, 1 Nov 2026)
 
 You asked me to build Phases 1 through 4 without stopping for questions. This file covers what's in the

@@ -1,3 +1,6 @@
+import type { RelStage } from '../game/couple.ts';
+import type { CrimeKind } from '../game/crime.ts';
+import type { Cond, MemEffect } from '../game/memory.ts';
 export type PlayerId = 'sarang' | 'anna';
 export type FlagValue = string | number | boolean;
 
@@ -9,6 +12,10 @@ export interface NpcDef {
   avatar: string;
   title?: string;
   where: { place: string; hours?: [number, number]; flag?: string; notFlag?: string; quest?: string; action?: string }[];
+  /** NPCs who share gossip with this one (NPC_MEMORY.md). */
+  knows?: string[];
+  /** Starting trust for both players. */
+  baseTrust?: number;
 }
 
 export interface Choice {
@@ -20,6 +27,10 @@ export interface Choice {
   end?: boolean;
   /** Money moved when picked (negative = player pays). Choice is disabled if the player can't afford it. */
   money?: number;
+  /** Choice is only offered when this holds (NPC_MEMORY.md). */
+  when?: Cond;
+  /** Memory effect on the speaking NPC (or `npc`). */
+  mem?: MemEffect;
 }
 
 export interface Line {
@@ -31,6 +42,8 @@ export interface Line {
   end?: boolean;
   /** Gesture the speaking NPC plays. */
   anim?: string;
+  /** Line only plays when this holds; otherwise it's skipped (NPC_MEMORY.md). */
+  when?: Cond;
   /** Only shown to this player (lines are skipped for the other). */
   only?: PlayerId;
 }
@@ -57,7 +70,10 @@ export type StepDef =
   | { k: 'wait'; day?: number; hour?: [number, number]; text: string }
   | { k: 'together'; place: string; radius?: number; text: string }
   | { k: 'ride_train'; to?: string; text: string }
-  | { k: 'flag'; flag: string; text: string };
+  | { k: 'flag'; flag: string; text: string }
+  | { k: 'in_jail'; text: string }
+  | { k: 'bail_paid'; who?: PlayerId; text: string }
+  | { k: 'visit'; text: string };
 
 export interface QuestDef {
   id: string;
@@ -70,10 +86,18 @@ export interface QuestDef {
   summary: string;
   requires?: { quests?: string[]; day?: number; hour?: [number, number]; flag?: string };
   steps: StepDef[];
-  reward?: { money?: number; mood?: number; flags?: Record<string, FlagValue>; skill?: [string, number] };
+  reward?: {
+    money?: number; mood?: number; flags?: Record<string, FlagValue>; skill?: [string, number]; stage?: RelStage;
+    /** Schedules a market headline by story news id (MARKET.md). */
+    news?: string;
+    /** Arrest, release or wanted change (CRIME_JAIL.md). */
+    crime?: { arrest?: CrimeKind; story?: boolean; release?: boolean; wanted?: number; dirty?: number };
+  };
   /** Shown when the quest completes. */
   outro?: string;
   side?: boolean;
+  /** Can be played while the partner is offline (arrival chapters). Everything else waits for both. */
+  solo?: boolean;
 }
 
 /** Replaces {me} and {partner} in story text. */

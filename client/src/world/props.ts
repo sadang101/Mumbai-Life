@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ShopStyle, applyShopInterior } from './shopfront.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -36,12 +37,18 @@ export const SHOP_ROWS = 4;
 /** Height of the ground-floor shop band in metres. */
 export const SHOP_HEIGHT = 4.2;
 
-const SHOP_NAMES = [
-  ['SHREE GANESH', 'GENERAL STORES'], ['MUMBAI MEDICAL', 'CHEMIST & DRUGGIST'], ['SAI KIRANA', 'PROVISION STORE'],
-  ['AMAR JUICE', 'CENTRE'], ['LUCKY', 'RESTAURANT'], ['ASHOK', 'VADA PAV'], ['NEW INDIA', 'TAILORS'],
-  ['PATEL', 'ELECTRONICS'], ['KRISHNA', 'SWEETS & FARSAN'], ['ROYAL', 'MOBILE SHOPPE'], ['STAR', 'HAIR SALOON'],
-  ['GOMANTAK', 'BHOJANALAYA'], ['JAI HIND', 'HARDWARE'], ['BOMBAY', 'BAKERY'], ['LAXMI', 'JEWELLERS'], ['IRANI', 'CAFE'],
+/** Sign text and interior style for each atlas cell (the interior is drawn by shopfront.ts). */
+const SHOP_NAMES: [string, string, ShopStyle][] = [
+  ['SHREE GANESH', 'GENERAL STORES', ShopStyle.Shelves], ['MUMBAI MEDICAL', 'CHEMIST & DRUGGIST', ShopStyle.Medical],
+  ['FASHION POINT', 'MENS & LADIES WEAR', ShopStyle.Clothing], ['MONICA CAKES', 'CAKES · PASTRIES', ShopStyle.Cakes],
+  ['LUCKY', 'RESTAURANT', ShopStyle.Eatery], ['SAI KIRANA', 'PROVISION STORE', ShopStyle.Shelves],
+  ['NEW INDIA', 'READYMADE GARMENTS', ShopStyle.Clothing], ['APNA', 'MEDICAL & GENERAL', ShopStyle.Medical],
+  ['KRISHNA', 'SWEETS & FARSAN', ShopStyle.Cakes], ['ROYAL', 'MOBILE SHOPPE', ShopStyle.Shelves],
+  ['STAR', 'HAIR SALOON', ShopStyle.Salon], ['GOMANTAK', 'BHOJANALAYA', ShopStyle.Eatery],
+  ['RANGOLI', 'SAREE EMPORIUM', ShopStyle.Clothing], ['BOMBAY', 'BAKERY', ShopStyle.Cakes],
+  ['LAXMI', 'JEWELLERS', ShopStyle.Jewellery], ['IRANI', 'CAFE', ShopStyle.Eatery],
 ];
+export const SHOP_STYLES = SHOP_NAMES.map((s) => s[2]);
 const SIGN_COLORS = ['#c1121f', '#0a9396', '#f4a261', '#2a9d8f', '#e9c46a', '#264653', '#7b2cbf', '#d62828', '#1d3557', '#ff7f11', '#2b9348', '#9d0208'];
 
 function shopAtlas() {
@@ -78,45 +85,22 @@ function shopAtlas() {
     ectx.fillRect(x0 + 4, y0 + 6, cell - 8, sh);
     ectx.globalAlpha = 1;
 
-    // Opening
-    const oy = y0 + sh + 14, oh = cell - sh - 20;
-    const shutter = r() < 0.35;
-    if (shutter) {
-      // Rolling shutter, partly up
-      const up = 0.25 + r() * 0.5;
-      ctx.fillStyle = '#2b2620';
-      ctx.fillRect(x0 + 10, oy, cell - 20, oh);
-      ctx.fillStyle = '#a7a39b';
-      ctx.fillRect(x0 + 10, oy, cell - 20, oh * up);
-      ctx.strokeStyle = 'rgba(60,60,60,0.5)';
-      for (let y = oy; y < oy + oh * up; y += 6) {
-        ctx.beginPath(); ctx.moveTo(x0 + 10, y); ctx.lineTo(x0 + cell - 10, y); ctx.stroke();
-      }
-    } else {
-      // Open shop: interior with shelves of colourful goods
-      ctx.fillStyle = '#3a2f25';
-      ctx.fillRect(x0 + 10, oy, cell - 20, oh);
-      for (let s = 0; s < 4; s++) {
-        const sy = oy + 12 + s * (oh / 4.4);
-        ctx.fillStyle = '#5b4632';
-        ctx.fillRect(x0 + 14, sy + 18, cell - 28, 4);
-        for (let k = 0; k < 14; k++) {
-          ctx.fillStyle = `hsl(${Math.floor(r() * 360)},${50 + r() * 40}%,${40 + r() * 30}%)`;
-          ctx.fillRect(x0 + 16 + k * ((cell - 32) / 14), sy + 2 + r() * 6, (cell - 32) / 14 - 3, 16 - r() * 6);
-        }
-      }
-      // Counter
-      ctx.fillStyle = '#6d5a45';
-      ctx.fillRect(x0 + 10, oy + oh * 0.72, cell - 20, oh * 0.28);
-      ectx.fillStyle = r() < 0.6 ? '#ffd9a0' : '#e8f4ff';
-      ectx.globalAlpha = 0.55;
-      ectx.fillRect(x0 + 10, oy, cell - 20, oh * 0.72);
-      ectx.globalAlpha = 1;
+    // Rolled-up shutter box and a striped awning edge above the doorway
+    ctx.fillStyle = '#5d5a55';
+    ctx.fillRect(x0 + 6, y0 + sh + 6, cell - 12, 86 - sh);
+    for (let k = 0; k < 8; k++) {
+      ctx.fillStyle = k % 2 ? '#f1ece2' : col;
+      ctx.fillRect(x0 + 6 + k * ((cell - 12) / 8), y0 + 84, (cell - 12) / 8, 8);
     }
-    // Pillars
+    // Doorway: fully transparent, so shopfront.ts draws a lit interior there (local y 0.02..0.64).
+    ctx.clearRect(x0 + 10, y0 + 92, cell - 20, 159);
+    ectx.clearRect(x0 + 10, y0 + 92, cell - 20, 159);
+    // Pillars and a step
     ctx.fillStyle = '#9c958a';
     ctx.fillRect(x0, y0, 10, cell);
     ctx.fillRect(x0 + cell - 10, y0, 10, cell);
+    ctx.fillStyle = '#7d776d';
+    ctx.fillRect(x0, y0 + cell - 5, cell, 5);
   }
   return { map: tex(c), emissive: tex(e) };
 }
@@ -264,6 +248,7 @@ export function createProps(footwayMap: THREE.Texture): PropAssets {
   const shop = new THREE.MeshStandardMaterial({
     map: atlas.map, emissiveMap: atlas.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85,
   });
+  const interior = applyShopInterior(shop, SHOP_COLS, SHOP_ROWS, SHOP_STYLES);
   const ads = new THREE.MeshStandardMaterial({ map: adAtlas(), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 });
   ads.emissiveMap = ads.map;
   const hoardingFrame = new THREE.MeshStandardMaterial({ color: 0x3b3f44, metalness: 0.6, roughness: 0.5 });
@@ -292,6 +277,8 @@ export function createProps(footwayMap: THREE.Texture): PropAssets {
     glow: { geo: glowGeo, mat: glowMat },
     setNight(n) {
       shop.emissiveIntensity = n * 1.3;
+      // Shop lights read brighter against the dark street at night.
+      interior.uGain.value = 0.75 + n * 0.85;
       ads.emissiveIntensity = n * 0.55;
       headMat.emissiveIntensity = n * 4;
       glowMat.opacity = n * 0.9;

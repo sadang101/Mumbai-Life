@@ -1,0 +1,116 @@
+/* Market, crime, police and jail UI (Sonnet session's systems; kept out of styles.css). */
+
+/* ---------------------------------------------------------------- Badhao (stocks) */
+.app-body.badhao { padding: 0 0 14px; background: #0c1116; }
+.bd-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; padding: 10px 12px 8px; background: linear-gradient(180deg, #0f2a22, #0c1116); }
+.bd-head small { display: block; color: #8fb8a8; font-size: 10px; letter-spacing: 0.06em; }
+.bd-head b { font-size: 20px; margin-right: 6px; }
+.bd-head em { font-style: normal; color: #8a97a6; font-size: 10.5px; text-align: right; max-width: 45%; }
+.bd-tabs { display: flex; gap: 4px; padding: 0 10px 8px; position: sticky; top: 0; background: #0c1116; z-index: 2; }
+.bd-tabs button { flex: 1; padding: 7px 0; border-radius: 9px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); color: #b8c3cf; font-size: 12px; font-weight: 700; }
+.bd-tabs button.on { background: #00b386; border-color: #00b386; color: #fff; }
+.bd-content { padding: 0 10px; }
+.badhao .up { color: #2ecc71; }
+.badhao .down { color: #ff6b6b; }
+.bd-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid rgba(255,255,255,0.06); background: none; color: inherit; text-align: left; }
+.bd-row .nm { min-width: 0; }
+.bd-row .nm b { display: block; font-size: 13px; }
+.bd-row .nm small, .bd-row .pr small { display: block; font-size: 10.5px; color: #8a97a6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-row .pr { text-align: right; }
+.bd-row .pr b { font-size: 13px; }
+.bd-row .pr small.up { color: #2ecc71; }
+.bd-row .pr small.down { color: #ff6b6b; }
+.bd-search { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: inherit; margin-bottom: 4px; }
+.bd-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; border-radius: 12px; background: linear-gradient(135deg, #0f3d30, #0b211b); margin-bottom: 6px; }
+.bd-summary small { display: block; color: #9fc7b8; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.bd-summary b { font-size: 15px; }
+.bd-summary .full { grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 6px; }
+.bd-opt { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12px; }
+.bd-opt > span:first-child { flex: 1; min-width: 0; }
+.bd-opt b { display: block; }
+.bd-opt small { display: block; color: #8a97a6; font-size: 10.5px; }
+.bd-opt .pr { text-align: right; }
+.bd-opt .ghost { padding: 5px 9px; font-size: 11px; }
+.bd-back { border: 0; background: none; color: #00d39b; font-weight: 700; padding: 2px 0 6px; }
+.bd-stock { display: flex; justify-content: space-between; align-items: flex-start; }
+.bd-stock small { color: #8a97a6; font-size: 10.5px; }
+.bd-stock h3 { margin: 2px 0; font-size: 16px; }
+.bd-stock b { font-size: 20px; }
+.bd-stock em { font-style: normal; font-size: 11px; }
+.bd-star { border: 0; background: none; font-size: 22px; color: #8a97a6; }
+.bd-star.on { color: #ffc233; }
+.bd-ranges { display: flex; gap: 4px; margin: 8px 0 4px; }
+.bd-ranges button { flex: 1; padding: 4px 0; border-radius: 7px; border: 1px solid rgba(255,255,255,0.08); background: none; color: #8a97a6; font-size: 11px; font-weight: 700; }
+.bd-ranges button.on { color: #00d39b; border-color: #00d39b; }
+.bd-chart { width: 100%; height: 150px; display: block; margin-bottom: 8px; }
+.bd-ticket .est { margin: 6px 0 0; font-size: 11.5px; }
+.bd-ticket .field-row .buy { flex: 1; background: #00b386; color: #fff; }
+.bd-ticket .field-row .ghost { flex: 1; }
+.bd-wide { width: 100%; margin-bottom: 8px; }
+.bd-news { padding: 8px 2px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.bd-news b { display: block; font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+.bd-news small { color: #8a97a6; font-size: 10.5px; }
+.bd-news.tip-row b { color: #ffd37a; }
+.bd-chain { font-size: 12px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.07); }
+.bd-chain .hd, .bd-chain .rw { display: grid; grid-template-columns: 1fr 70px 1fr; align-items: center; text-align: center; }
+.bd-chain .hd { padding: 6px 0; background: rgba(255,255,255,0.05); color: #8a97a6; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; }
+.bd-chain .rw { border-top: 1px solid rgba(255,255,255,0.05); }
+.bd-chain .rw.atm { background: rgba(0,179,134,0.12); }
+.bd-chain .rw .k { font-weight: 800; color: #dfe6ee; }
+.bd-chain .rw button { padding: 7px 0; border: 0; background: none; color: #dfe6ee; font-size: 12px; }
+.bd-chain .rw button.itm { background: rgba(255,194,51,0.07); }
+.bd-chain .rw button:hover { color: #00d39b; }
+.bd-sheet { border-color: #00b386; }
+.bd-sheet .buy { background: #00b386; color: #fff; }
+
+/* ---------------------------------------------------------------- wanted stars and police */
+.wanted { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: none; gap: 3px; font-size: 22px; color: rgba(255,255,255,0.25); text-shadow: 0 1px 3px rgba(0,0,0,0.7); pointer-events: none; z-index: 20; }
+.wanted.show { display: flex; }
+.wanted i { font-style: normal; }
+.wanted i.on { color: #ffc233; }
+.wanted.flash i.on { animation: wanted-flash 0.8s steps(2) infinite; }
+.wanted .state { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; color: #ff7676; white-space: nowrap; margin-top: 2px; }
+@keyframes wanted-flash { 50% { color: #ff4d4d; } }
+.siren-glow { position: absolute; inset: 0; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.4s; box-shadow: inset 0 0 90px rgba(255,40,40,0.35); }
+.siren-glow.on { opacity: 1; animation: siren 0.9s linear infinite; }
+@keyframes siren { 0%, 100% { box-shadow: inset 0 0 90px rgba(255,40,40,0.38); } 50% { box-shadow: inset 0 0 90px rgba(40,90,255,0.38); } }
+.crime-btns { position: absolute; right: 16px; bottom: 210px; display: none; flex-direction: column; gap: 8px; z-index: 12; }
+.crime-btns.show { display: flex; }
+.crime-btns button { width: 52px; height: 52px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); background: rgba(10,14,20,0.55); color: #fff; font-size: 22px; }
+
+/* ---------------------------------------------------------------- mini-games (timing bar, fight) */
+.mg { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); width: min(420px, 86vw); padding: 14px 16px; border-radius: 16px; background: rgba(10,14,20,0.88); border: 1px solid rgba(255,255,255,0.12); z-index: 40; text-align: center; color: #e8edf2; }
+.mg h4 { margin: 0 0 4px; font-size: 15px; }
+.mg p { margin: 0 0 10px; color: #9aa7b5; font-size: 12.5px; }
+.mg .bar { position: relative; height: 18px; border-radius: 9px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.mg .zone { position: absolute; top: 0; bottom: 0; background: rgba(46,204,113,0.45); border-left: 2px solid #2ecc71; border-right: 2px solid #2ecc71; }
+.mg .zone.danger { background: rgba(255,107,107,0.35); border-color: #ff6b6b; }
+.mg .cursor { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 6px #fff; }
+.mg .keys { margin-top: 10px; display: flex; gap: 8px; justify-content: center; }
+.mg .keys button { padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: inherit; font-weight: 700; font-size: 13px; }
+.mg .keys button kbd { font-family: inherit; opacity: 0.6; margin-left: 4px; font-size: 11px; }
+.mg .hp { display: flex; gap: 10px; margin-bottom: 8px; font-size: 11px; color: #9aa7b5; }
+.mg .hp > div { flex: 1; text-align: left; }
+.mg .hp i { display: block; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.1); margin-top: 3px; overflow: hidden; }
+.mg .hp i b { display: block; height: 100%; background: linear-gradient(90deg, #ff6b6b, #ffc233); transition: width 0.2s; }
+.mg .result { font-size: 14px; font-weight: 800; margin-top: 8px; min-height: 18px; }
+
+/* ---------------------------------------------------------------- arrest / court / jail panels */
+.cutscene { position: absolute; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+.cutscene .bars { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform 0.5s; }
+.cutscene .bars.t { top: 0; transform: translateY(-100%); }
+.cutscene .bars.b { bottom: 0; transform: translateY(100%); }
+.cutscene.on .bars { transform: none; }
+.cutscene .caption { position: relative; margin-bottom: 13vh; padding: 8px 16px; border-radius: 10px; background: rgba(0,0,0,0.55); color: #fff; font-weight: 700; font-size: 15px; opacity: 0; transition: opacity 0.4s; }
+.cutscene.on .caption { opacity: 1; }
+.jail-hud { position: absolute; left: 12px; top: 64px; z-index: 15; padding: 8px 12px; border-radius: 12px; background: rgba(10,14,20,0.72); border: 1px solid rgba(255,255,255,0.1); color: #e8edf2; font-size: 12px; max-width: 230px; pointer-events: none; }
+.jail-hud b { display: block; font-size: 13px; color: #ffc233; }
+.jail-hud small { display: block; color: #9aa7b5; margin-top: 2px; }
+.legal-card { background: linear-gradient(135deg, #3a2a12, #1b140a); border-color: rgba(255,194,51,0.25); }
+.legal-card h4 { color: #ffd37a; }
+.dirty-card { background: linear-gradient(135deg, #2a1a1a, #140d0d); border-color: rgba(255,107,107,0.25); }
+.court .choice-list button { display: block; width: 100%; margin: 6px 0; text-align: left; }
+.rep-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.rep-row em { font-style: normal; font-weight: 800; }
+.rep-row em.up { color: #2ecc71; }
+.rep-row em.down { color: #ff6b6b; }

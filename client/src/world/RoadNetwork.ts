@@ -11,6 +11,27 @@ interface Edge {
   cum: number[];
 }
 
+/** Footpath height above the ground (the road surface sits at 0.04). */
+export const PAVEMENT_HEIGHT = 0.15;
+
+/**
+ * Footpath width beside a road of carriageway width `w`, the one rule shared by the chunk builder
+ * and the crowd (SPRINT_STREETS §1): none on gullies and service lanes (≤ 4 m), 1.4 m on narrow
+ * roads, 2.2 m on ordinary roads and 3 m on main roads.
+ */
+export function pavementWidth(w: number) {
+  if (w <= 4) return 0;
+  if (w < 6) return 1.4;
+  if (w < 9.5) return 2.2;
+  return 3;
+}
+
+/** Distance from the road centreline to the middle of its footpath (or to the walkable edge of a gully). */
+export function pavementOffset(w: number) {
+  const pw = pavementWidth(w);
+  return pw ? w / 2 + pw / 2 : Math.max(0.3, w / 2 - 0.5);
+}
+
 /** A directed traversal of an edge (forward = a -> b). */
 export interface Lane {
   edge: number;
@@ -119,6 +140,27 @@ export class RoadNetwork {
       }
     }
     return best;
+  }
+
+  /** True when (x, z) is on the carriageway of a road other than `except` (within half its width plus margin). */
+  onCarriageway(x: number, z: number, except = -1, margin = 0) {
+    const cx = Math.floor(x / RoadNetwork.CELL), cz = Math.floor(z / RoadNetwork.CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      for (const id of this.grid.get(`${cx + dx},${cz + dz}`) ?? []) {
+        if (id === except) continue;
+        const e = this.edges[id];
+        const r = e.w / 2 + margin;
+        for (let i = 0; i < e.pts.length - 2; i += 2) {
+          const ax = e.pts[i], az = e.pts[i + 1], vx = e.pts[i + 2] - ax, vz = e.pts[i + 3] - az;
+          // Quick reject on the segment's bounding box
+          if (x < Math.min(ax, ax + vx) - r || x > Math.max(ax, ax + vx) + r || z < Math.min(az, az + vz) - r || z > Math.max(az, az + vz) + r) continue;
+          const l2 = vx * vx + vz * vz || 1;
+          const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
+          if (Math.hypot(x - ax - vx * t, z - az - vz * t) < r) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** A* from the road nearest `from` to the road nearest `to`. Returns a polyline [x0,z0,x1,z1,...] or null. */

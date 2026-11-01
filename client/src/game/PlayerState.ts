@@ -1,4 +1,4 @@
-import { QUEST_BY_ID, type ActionReq, type PartnerView, type PlayerSave, type QuestDef, type StepDef } from '@ml/shared';
+import { QUEST_BY_ID, normalizeShared, type ActionReq, type DirectMessage, type MemoryView, type PartnerView, type PlayerSave, type QuestDef, type SharedState, type StepDef } from '@ml/shared';
 import type { Connection } from '../net/Connection.ts';
 
 type Listener = () => void;
@@ -10,21 +10,42 @@ type Listener = () => void;
 export class PlayerState {
   save: PlayerSave;
   partner: PartnerView | null;
+  /** Joint account, messages and relationship. */
+  shared: SharedState;
+  /** This player's slice of NPC memory (trust, fact tags, shop standing), pushed by the server. */
+  memoryView: MemoryView | null = null;
   private listeners = new Set<Listener>();
+  onMessage?: (m: DirectMessage) => void;
   private pending = new Map<number, (r: { ok: boolean; msg?: string }) => void>();
   private nextId = 1;
   onNotify?: (text: string, kind: string) => void;
   onTeleport?: (p: [number, number, number]) => void;
 
-  constructor(private conn: Connection, save: PlayerSave, partner?: PartnerView) {
+  constructor(private conn: Connection, save: PlayerSave, partner?: PartnerView, shared?: SharedState) {
     this.save = save;
     this.partner = partner ?? null;
+    this.shared = normalizeShared(shared);
+    conn.on('shared', (m) => {
+      Object.assign(this.shared, m.shared);
+      this.emit();
+    });
+    conn.on('dm', (m) => {
+      this.shared.messages.push(m.msg);
+      if (this.shared.messages.length > 400) this.shared.messages.shift();
+      if (m.msg.from === this.save.id) this.shared.readUpTo[this.save.id] = m.msg.id;
+      this.onMessage?.(m.msg);
+      this.emit();
+    });
     conn.on('me', (m) => {
       Object.assign(this.save, m.save);
       this.emit();
     });
     conn.on('partner', (m) => {
       this.partner = m.view;
+      this.emit();
+    });
+    conn.on('npcs', (m) => {
+      this.memoryView = m.view;
       this.emit();
     });
     conn.on('ack', (m) => {
@@ -62,6 +83,20 @@ export class PlayerState {
 
   get money() {
     return this.save.money;
+  }
+
+  /** Messages from the partner you haven't opened yet. */
+  get unread() {
+    const upTo = this.shared.readUpTo[this.save.id] ?? 0;
+    return this.shared.messages.filter((m) => m.id > upTo && m.from !== this.save.id).length;
+  }
+
+  markRead() {
+    const last = this.shared.messages[this.shared.messages.length - 1];
+    if (!last || (this.shared.readUpTo[this.save.id] ?? 0) >= last.id) return;
+    this.shared.readUpTo[this.save.id] = last.id;
+    this.conn.send({ t: 'dm_read', upTo: last.id });
+    this.emit();
   }
 
   /** Active (started, unfinished) quests in story order, with their current step. */
