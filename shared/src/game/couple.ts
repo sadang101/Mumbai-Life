@@ -1,3 +1,4 @@
+import type { OwnedHome } from './homes.ts';
 /** Where Sarang and Anna are as a couple. The story moves them along; bond moves within a stage. */
 export type RelStage = 'strangers' | 'friends' | 'close' | 'dating' | 'engaged' | 'married';
 
@@ -56,6 +57,7 @@ export interface DirectMessage {
 }
 
 /** World state that belongs to both players. */
+
 export interface SharedState {
   joint: number;
   jointTxns: { at: number; text: string; amount: number; by: string }[];
@@ -64,6 +66,10 @@ export interface SharedState {
   readUpTo: Record<string, number>;
   bond: number;
   stage: RelStage;
+  /** Game day of the last date (dates give bond once per day, RELATIONSHIP.md). */
+  lastDateDay?: number;
+  /** Joint homes, paid from the joint account (PHASE5 5C). */
+  homes?: OwnedHome[];
 }
 
 export function newShared(): SharedState {

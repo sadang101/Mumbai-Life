@@ -31,5 +31,6 @@ export function normalizeSave(s: PlayerSave): PlayerSave {
   s.rep = normalizeRep(s.rep);
   s.threads ??= {};
   s.dining ??= null;
+  s.homes ??= [];
   return s;
 }

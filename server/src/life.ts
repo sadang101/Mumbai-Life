@@ -299,6 +299,7 @@ export class Life {
     s.skills.cooking = Math.min(100, (s.skills.cooking ?? 0) + r.xp);
     s.stats.cooked = (s.stats.cooked ?? 0) + 1;
     this.questEvent(s.id, 'cook', recipeId);
+    this.host.emit?.({ k: 'cooked', who: s.id, recipe: recipeId });
     return { ok: true, msg: `Cooked ${r.name} (${r.servings} servings). Cooking skill ${Math.round(s.skills.cooking)}.` };
   }
 

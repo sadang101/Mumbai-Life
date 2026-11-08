@@ -33,6 +33,17 @@
   path ends with a message from an unknown number. Played through end to end with two players
   (headless).
 - **Restaurant menus** (Sonnet, Phase 5 started): 10 cuisines with prices by neighbourhood.
+- **Sit-down restaurants** (Sonnet): nine real places (Adarsha in Dadar, Rama Nayak's in Matunga,
+  Flurys in Colaba, New Riyaz in Bandra, Shiv Sagar, Noor Mohammadi and more). Press E at the door,
+  pick a chair, order from the menu, the waiter brings the plates, eat, then pay with a tip (or split,
+  or from the joint account). Walking out without paying gets you a wanted star.
+- **Dinner dates** (Opus): eat at the same table, or cook at home within half an hour of each other,
+  and it counts as a date: +10 bond once a day.
+- **Homes** (Sonnet): the Homes app lists 40 flats in real buildings across 10 areas. Visit, rent
+  (deposit + first month) or buy with a home loan (20% down, 8.5%, the bank checks a week of income),
+  and set one as home. Rent and EMIs are taken every 30 days; missed payments lead to a notice, then
+  eviction or repossession. Flats have a bed, kitchen and shower. Tested on the server; the in-game
+  screens still need a play-test.
 - **Was next (now in progress):** mission-engine upgrades for the Act 2 thriller (Sonnet), then Phase 5: restaurants you
   can sit in, the Phoenix Pallazo mall, flats to rent or buy, and furniture
   (`docs/design/PHASE5.md`).

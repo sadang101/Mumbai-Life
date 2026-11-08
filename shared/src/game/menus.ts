@@ -92,7 +92,21 @@ function hash(s: string) {
 }
 
 /** A restaurant's cuisine from its kind, OSM cuisine tag, then its name; otherwise a stable pick. */
+/** Sit-down restaurants (dining.ts) have a set cuisine whatever their name or tags say. */
+const CUISINE_OVERRIDE: Record<string, Cuisine> = {
+  n11451935139: 'maharashtrian', // Adarsha, the Dadar thali house
+  n6367115268: 'south_indian', // Rama Nayak's, Matunga
+  n3366415293: 'chinese', // Mamagoto, Kala Ghoda
+  n3290997483: 'cafe', // Flurys, Colaba
+  n7229657887: 'north_indian', // Firki, Lower Parel
+  n13082053987: 'mughlai', // New Riyaz, Bandra
+  n5221682037: 'mughlai', // Noor Mohammadi, Mohammed Ali Road
+  n4759553023: 'south_indian', // Shiv Sagar, Vile Parle
+  n3994771759: 'seafood', // Poonam, Marine Lines
+};
+
 export function cuisineOf(shop: { id: string; kind: string; name: string; cu?: string }): Cuisine {
+  if (CUISINE_OVERRIDE[shop.id]) return CUISINE_OVERRIDE[shop.id];
   if (shop.kind === 'udupi') return 'south_indian';
   if (shop.kind === 'irani_cafe') return 'irani';
   const t = `${shop.cu ?? ''} ${shop.name}`.toLowerCase();

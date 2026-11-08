@@ -342,6 +342,7 @@ export class Game {
       place: (id) => this.places.pos(id, this.me.id), touch: this.input.touch,
       roads: () => this.roads, lockInput: (on) => { this.dialogueLock = on; this.refreshInput(); },
       playDialogue: (id) => this.story.playPartnerDialogue(id), objectiveTo: (fn) => (this.story.objectiveHook = fn),
+      shops: () => this.places.shops, travel: (to) => this.travel(to),
     });
     this.traffic.obstacles = () => {
       const out = [this.player.position];
@@ -732,7 +733,8 @@ export class Game {
     const out: { x: number; z: number; color: string; label?: string }[] = [];
     const wp = this.currentWaypoint();
     if (wp?.pos && !this.interior.contains(wp.pos)) out.push({ x: wp.pos.x, z: wp.pos.z, color: '#ffc233', label: wp.text });
-    const gate = this.places.pos('chawl_gate', this.me.id);
+    // Home is the flat set as home (PHASE5 5C), else Shanti Niwas.
+    const gate = this.systems.homes.homePos() ?? this.places.pos('chawl_gate', this.me.id);
     if (gate && this.state.save.flags.has_home) out.push({ x: gate.x, z: gate.z, color: '#7cd67c', label: 'Home' });
     return out;
   }

@@ -5,6 +5,7 @@
 import type { CrimeKind, CrimeState, JailTerm } from './crime.ts';
 import type { Candle, MarketState, NewsItem } from './market.ts';
 import type { MemoryView } from './memory.ts';
+import type { HomeListing } from './homes.ts';
 
 export type MarketAction =
   | { k: 'trade'; symbol: string; side: 'buy' | 'sell'; qty: number; from?: 'bank' | 'joint' }
@@ -55,7 +56,14 @@ export type DiningAction =
   | { k: 'pay_bill'; split: boolean; tip: number; from: 'pay' | 'joint' }
   | { k: 'dine_leave' };
 
-export type SystemsAction = MarketAction | CrimeAction | MemoryAction | CoupleAction | CityEventAction | StoryAction | DiningAction;
+/** Homes (PHASE5 5C). id 'chawl' in set_home goes back to Shanti Niwas. */
+export type HomeAction =
+  | { k: 'home_rent'; id: string; from: 'bank' | 'joint' }
+  | { k: 'home_buy'; id: string; from: 'bank' | 'joint'; years: number }
+  | { k: 'home_pay'; id: string }
+  | { k: 'set_home'; id: string };
+
+export type SystemsAction = MarketAction | CrimeAction | MemoryAction | CoupleAction | CityEventAction | StoryAction | DiningAction | HomeAction;
 
 /** Walking hand in hand, or one partner carrying the other. The follower's client places them beside the leader. */
 export type LinkKind = 'hold' | 'carry';
@@ -82,7 +90,9 @@ export type SystemsServerMsg =
   /** Both clients play the handover animation. */
   | { t: 'give'; from: string; to: string; item: string; qty: number }
   /** A street encounter spawned near you (null = it's over). */
-  | { t: 'city_event'; ev: { id: number; event: string; x: number; z: number } | null };
+  | { t: 'city_event'; ev: { id: number; event: string; x: number; z: number } | null }
+  /** All home listings (PHASE5 5C), sent on join. */
+  | { t: 'homes'; listings: HomeListing[] };
 
 /** What the partner can see of your crime state (stars over your head). */
 export type CrimePublic = Pick<CrimeState, 'wanted'> & { jailed: boolean };

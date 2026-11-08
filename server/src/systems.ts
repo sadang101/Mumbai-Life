@@ -5,7 +5,9 @@ import { MarketModule } from './market.ts';
 import { MemoryModule } from './memory.ts';
 import { CrimeModule } from './crime.ts';
 import { DiningModule } from './dining.ts';
+import { HomesModule } from './homes.ts';
 import { CityEventsModule } from './cityEvents.ts';
+import { DatesModule } from './dates.ts';
 import { ModuleRegistry, type ModuleHost } from './modules.ts';
 import type { Places } from './places.ts';
 
@@ -60,8 +62,10 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
   const market = w.modules.add(new MarketModule(host, saved?.market));
   const memory = w.modules.add(new MemoryModule(host, saved?.npcs));
   const cityEvents = w.modules.add(new CityEventsModule(host));
+  w.modules.add(new DatesModule(host));
   const crime = w.modules.add(new CrimeModule(host));
   w.modules.add(new DiningModule(host, (s, kind) => crime.commit(s, kind)));
+  const homes = w.modules.add(new HomesModule(host));
   // Handing an item to the partner standing next to you (SPRINT_STREETS §3).
   w.modules.add({
     handle(s, a) {
@@ -93,6 +97,7 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
     market,
     memory,
     crime,
+    homes,
     shopRefuses(pid: string, shop: string): string | null {
       return memory.shopRefuses(pid, shop);
     },
@@ -116,6 +121,11 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
       }
       if (cmd === 'bank') {
         s.bank += Number(a) || 0;
+        return true;
+      }
+      // "/salary 60000": counts as income (home loan rule), unlike /bank.
+      if (cmd === 'salary') {
+        w.life.earn(s, Number(a) || 0, 'Salary (dev)', 'bank');
         return true;
       }
       if (cmd === 'event' && a) {

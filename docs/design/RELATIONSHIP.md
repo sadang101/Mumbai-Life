@@ -25,6 +25,11 @@ Trust gates: ≥ 70 unlocks "shared information" in the Final Decision; ≤ 30 t
 "Something's wrong" side arc (a talk-it-out chapter that restores +20).
 
 ### Dates (dating stage)
+**v1 built (Opus):** `server/src/dates.ts` (`DatesModule`). A shared restaurant meal (`meal_finished`
+with both of you at one table) and cooking together at home (`cooked_together`) are dates: +10 bond, +8 mood each, once per game day
+(`SharedState.lastDateDay`), and a 💞 notification. The other date types below plug into the same
+module as their events arrive (cinema, Marine Drive sunset, cooking together).
+
 A **date** is a planned activity with both players present. Starting one: the interaction menu gets
 "Plan a date" → pick a type → the partner accepts → a 2-game-hour window where activities count.
 

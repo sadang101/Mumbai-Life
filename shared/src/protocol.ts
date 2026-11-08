@@ -9,6 +9,7 @@ import type { Portfolio } from './game/market.ts';
 import type { MemEffect, RepState } from './game/memory.ts';
 import type { TextThread } from './story/texts.ts';
 import type { DiningState } from './game/dining.ts';
+import type { OwnedHome } from './game/homes.ts';
 import type { SystemsAction, SystemsClientMsg, SystemsServerMsg } from './game/systems.ts';
 
 export type Vec3 = [number, number, number];
@@ -95,6 +96,8 @@ export interface PlayerSave {
   threads: Record<string, TextThread>;
   /** Seated at a sit-down restaurant (PHASE5 5A): orders, bill. */
   dining: DiningState | null;
+  /** Flats you rent or own on your own (joint ones are in SharedState.homes). */
+  homes: OwnedHome[];
   createdAt: number;
   lastSeen: number;
 }

@@ -13,6 +13,7 @@ export * from './game/couple.ts';
 export * from './game/market.ts';
 export * from './game/menus.ts';
 export * from './game/dining.ts';
+export * from './game/homes.ts';
 export * from './game/crime.ts';
 export * from './game/memory.ts';
 export * from './game/systems.ts';

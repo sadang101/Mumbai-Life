@@ -11,6 +11,9 @@ import type { Phone } from '../ui/Phone.ts';
 import { CoupleLink } from './CoupleLink.ts';
 import { CrimeClient } from './CrimeClient.ts';
 import { Missions } from './Missions.ts';
+import { Dining } from './Dining.ts';
+import { Homes } from './Homes.ts';
+import type { ShopPlace } from './PlacesData.ts';
 import type { RoadNetwork } from '../world/RoadNetwork.ts';
 import type { StepDef } from '@ml/shared';
 import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
@@ -50,6 +53,9 @@ export interface SystemsHost {
   playDialogue(id: string): void;
   /** Lets Missions place map targets for new step kinds on the story director. */
   objectiveTo(fn: (s: StepDef) => THREE.Vector3 | null): void;
+  shops(): ShopPlace[];
+  /** Fade, move (loading the city around the destination first), fade in. */
+  travel(to: THREE.Vector3): Promise<void> | void;
 }
 
 /**
@@ -61,6 +67,8 @@ export class ClientSystems {
   readonly couple: CoupleLink;
   readonly crime: CrimeClient;
   readonly missions: Missions;
+  readonly dining: Dining;
+  readonly homes: Homes;
 
   constructor(private host: SystemsHost) {
     this.market = new MarketClient(host.conn);
@@ -84,6 +92,15 @@ export class ClientSystems {
       lockInput: host.lockInput, playDialogue: host.playDialogue,
     });
     host.objectiveTo((s) => this.missions.objectivePos(s));
+    this.homes = new Homes({
+      ui: host.ui, conn: host.conn, state: host.state, phone: host.phone, scene: host.scene, inter: host.inter, physics: host.physics,
+      partnerName: host.partnerName, localPlayer: host.localPlayer, travel: host.travel, toast: (t) => host.toast(t), notify: host.notify,
+    });
+    this.dining = new Dining({
+      ui: host.ui, state: host.state, scene: host.scene, lib: host.lib, inter: host.inter, physics: host.physics, partnerName: host.partnerName,
+      shops: host.shops, localPlayer: host.localPlayer, remote: host.remote, travel: host.travel, gameMinutes: () => host.conn.gameMinutes(),
+      toast: (t) => host.toast(t),
+    });
     host.conn.send({ t: 'sync' });
   }
 
@@ -107,12 +124,12 @@ export class ClientSystems {
 
   /** Moves our character when a system drives it (being led by the hand, being carried). True = skip normal movement. */
   drive(dt: number) {
-    return this.couple.drive(dt);
+    return this.couple.drive(dt) || this.dining.drive(dt);
   }
 
   /** Snapshot activity while driven. */
   activity() {
-    return this.couple.activity();
+    return this.couple.activity() ?? this.dining.activity();
   }
 
   /** "Give to <partner>" option for the bag. */
@@ -134,5 +151,8 @@ export class ClientSystems {
     this.couple.resetRemote();
     this.crime.update(dt, this.host.conn.gameMinutes());
     this.missions.update(dt);
+    const mv = this.host.input.move;
+    this.dining.update(dt, Math.hypot(mv.x, mv.y) > 0.5);
+    this.homes.update();
   }
 }

@@ -22,7 +22,7 @@ const APPS: AppDef[] = [
   { id: 'wheels', name: 'Wheels', icon: '🛵', bg: '#2e7d32' },
   { id: 'food', name: 'Food', icon: '🍛', bg: '#e23744', soon: 'Phase 5' },
   { id: 'badhao', name: 'Badhao', icon: '📈', bg: '#00b386' },
-  { id: 'homes', name: 'Homes', icon: '🏠', bg: '#f77f00', soon: 'Phase 5' },
+  { id: 'homes', name: 'Homes', icon: '🏠', bg: '#f77f00' },
 ];
 
 /** Renders an app into its body element; may return a cleanup function. */

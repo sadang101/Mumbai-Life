@@ -19,6 +19,10 @@ export type GameEvent =
   | { k: 'story'; who: string; quest: string; step: number }
   /** A table finished a meal and paid (PHASE5 5A); `diners` are the players who ate there. Dates hang off this (RELATIONSHIP.md). */
   | { k: 'meal_finished'; rest: string; table: number; diners: string[] }
+  /** Someone cooked a recipe (at a home kitchen). */
+  | { k: 'cooked'; who: string; recipe: string }
+  /** Both players cooked within 30 game minutes at the same home kitchen (PHASE5 5C; dates hang off it). */
+  | { k: 'cooked_together'; diners: string[] }
   | { k: 'market_trade'; who: string; symbol: string; side: 'buy' | 'sell'; value: number; tip?: string };
 
 type Listener = (e: GameEvent) => void;
