@@ -7,6 +7,8 @@ import type { ClockState } from './time.ts';
 import type { CrimeState } from './game/crime.ts';
 import type { Portfolio } from './game/market.ts';
 import type { MemEffect, RepState } from './game/memory.ts';
+import type { TextThread } from './story/texts.ts';
+import type { DiningState } from './game/dining.ts';
 import type { SystemsAction, SystemsClientMsg, SystemsServerMsg } from './game/systems.ts';
 
 export type Vec3 = [number, number, number];
@@ -31,6 +33,13 @@ export interface QuestProgress {
   startedAt: number;
   /** Per-step counters, e.g. tasks completed towards a 'job' step. */
   count?: number;
+  /** Branch not taken: never starts (MISSIONS.md). */
+  skipped?: boolean;
+  /** Asymmetric co-op: this player's role is finished, waiting for the partner. */
+  roleDone?: boolean;
+  /** Real time (ms) the current step began (timed steps) and game minutes (text timeouts). */
+  stepAt?: number;
+  stepGm?: number;
 }
 
 export interface Txn {
@@ -82,6 +91,10 @@ export interface PlayerSave {
   crime: CrimeState;
   /** Neighbourhood and faction reputation (NPC_MEMORY.md). */
   rep: RepState;
+  /** Phone text threads from story NPCs and unknown numbers (MISSIONS.md §6), by sender. */
+  threads: Record<string, TextThread>;
+  /** Seated at a sit-down restaurant (PHASE5 5A): orders, bill. */
+  dining: DiningState | null;
   createdAt: number;
   lastSeen: number;
 }
@@ -110,7 +123,11 @@ export type StoryEvent =
   | { k: 'talk'; npc: string; dialogue: string; choices: Record<string, FlagValue>; money: number; mem?: MemEffect[] }
   | { k: 'app'; app: string }
   | { k: 'goto'; place: string }
-  | { k: 'ride_train'; to: string };
+  | { k: 'ride_train'; to: string }
+  /** MISSIONS.md: a scene finished playing; a chase or follow ended (ok = caught / arrived). */
+  | { k: 'scene'; id: string }
+  | { k: 'chase'; ok: boolean }
+  | { k: 'follow'; ok: boolean };
 
 export type ActionReq =
   | { k: 'buy'; shop: string; item: string; qty: number }

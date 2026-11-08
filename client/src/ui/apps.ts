@@ -3,6 +3,9 @@ import type { PlayerState } from '../game/PlayerState.ts';
 import type { Phone } from './Phone.ts';
 import { jointCard } from './social.ts';
 
+/** Cards other systems add to the Bank app (rendered after the joint account). */
+export const bankExtras: (() => HTMLElement | null)[] = [];
+
 const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
 export interface AppsContext {
@@ -34,6 +37,11 @@ export function bankApp(ctx: AppsContext) {
       body.innerHTML = '';
       body.appendChild(el(`<div class="bank-card"><small>Savings account</small><b>${rupees(save.bank)}</b><span>Cash in wallet: ${rupees(save.money)}</span></div>`));
       body.appendChild(jointCard(s, ctx.partnerName));
+      // Extra cards from other systems (Legal and black money: client/src/game/CrimeClient.ts).
+      for (const extra of bankExtras) {
+        const card = extra();
+        if (card) body.appendChild(card);
+      }
 
       const send = el(`<div class="card"><h4>Send money (UPI)</h4>
         <div class="field-row"><select><option value="${ctx.partnerId}">${ctx.partnerName}</option>${ctx.me === 'sarang' && save.flags.aaji_sick ? '<option value="home">Aaji (Nashik)</option>' : '<option value="home">Family back home</option>'}</select>

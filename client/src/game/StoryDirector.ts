@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  JOB_BY_ID, NPCS, SHOP_STOCK, dialogueFor, fillText, stageIndex, toGameTime,
+  DIALOGUES, JOB_BY_ID, NPCS, SHOP_STOCK, SMALL_TALK, dialogueFor, evalCond, fillText, stageIndex, toGameTime,
   type CondContext, type DialogueDef, type NpcDef, type StepDef,
 } from '@ml/shared';
 import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
@@ -38,20 +38,6 @@ export interface StoryHost {
   /** Height of the walkable surface at x/z (pavement, platform, terrace). */
   groundAt: (x: number, z: number, fromY?: number) => number;
 }
-
-/** Ambient lines when there's no story business with an NPC. */
-const SMALL_TALK: Record<string, string[]> = {
-  chotu: ['Chai, ten rupees only! ...What, you don\'t have ten rupees?', 'Western line is late again. Signal failure at Bandra. Always Bandra.', 'Saturday I\'m going to watch the new Sher-e-Bombay movie. Balcony seat!'],
-  kaka: ['In the mill days, the siren at six woke up all of Girangaon. Now it\'s mobile phones.', 'Water comes at six. Don\'t forget to fill your bucket.', 'You\'re eating properly, na? You look thin.'],
-  fatima: ['Kheema is ready. Sit, eat.', 'Rush is coming. You want to earn something tonight? Start a shift.', 'My husband used to say: in Mumbai, nobody sleeps hungry if they work.'],
-  vicky: ['Boss! What\'s up? Everything set?', 'Busy day, boss. Money doesn\'t make itself.'],
-  meera: ['Can\'t talk, client call in five.', 'Send me your portfolio link again?'],
-  kadam: ['Move along. Unless you\'re here to report something.'],
-  clerk_hr: ['Ten-thirty sharp. Not ten thirty-one.'],
-  bhau: ['Hmm.'],
-  bhau_man: ['What are you looking at?'],
-  pinto: ['That engine sounds like my mother-in-law.'],
-};
 
 export class StoryDirector {
   private live = new Map<string, LiveNpc>();
@@ -166,7 +152,7 @@ export class StoryDirector {
 
   /** The story step (if any) waiting on talking to this NPC. */
   private pendingTalk(npcId: string) {
-    return this.state.stepWaiting((s) => s.k === 'talk' && s.npc === npcId);
+    return this.state.stepWaiting((s) => (s.k === 'talk' || s.k === 'choose') && s.npc === npcId);
   }
 
   private talkLabel(def: NpcDef) {
@@ -197,11 +183,27 @@ export class StoryDirector {
     }
     if (def.id === 'fatima') {
       const shop = this.places.shops.find((s) => s.id === 'fatima');
-      if (shop) return openShop(this.host.ui, this.state, shop);
+      openChoice(this.host.ui, def.name, 'Kheema pav, chai, and gossip.', [
+        { label: 'Buy food', primary: true, act: () => shop && openShop(this.host.ui, this.state, shop) },
+        { label: 'Chat', act: () => this.smallTalk(def) },
+      ]);
+      return;
     }
-    const lines = SMALL_TALK[def.id] ?? ['...'];
-    const line = lines[Math.floor(Math.random() * lines.length)];
-    await this.runDialogue({ id: `smalltalk_${def.id}`, lines: [{ s: def.id, t: line, end: true }] }, def.id, false);
+    await this.smallTalk(def);
+  }
+
+  private async smallTalk(def: NpcDef) {
+    // What they say depends on what they remember about you (shared/src/story/smalltalk.ts).
+    const conds = this.condContext();
+    const pool = (SMALL_TALK[def.id] ?? [{ t: '...' }]).filter((l) => evalCond(l.when, conds));
+    const specific = pool.filter((l) => l.when);
+    const choices = specific.length && Math.random() < 0.75 ? specific : pool;
+    const line = choices[Math.floor(Math.random() * choices.length)] ?? { t: '...' };
+    // Fatima will chat properly (her conversation can change how she feels about you).
+    if (def.id === 'fatima' && !line.when?.moodBelow && DIALOGUES.fatima_chat && Math.random() < 0.5) {
+      return void (await this.runDialogue(DIALOGUES.fatima_chat, def.id));
+    }
+    await this.runDialogue({ id: `smalltalk_${def.id}`, lines: [{ s: def.id, t: line.t, anim: line.anim, end: true }] }, def.id, false);
   }
 
   /** Plays a conversation with camera framing, then reports it to the server. */
@@ -213,13 +215,7 @@ export class StoryDirector {
     const partnerPos = npcId === 'partner' ? this.host.partnerPos() : null;
     const target = npc ? npc.body.root.position.clone() : partnerPos;
     if (target && !d.phone) this.host.focusCamera(target);
-    const conds: CondContext = {
-      view: this.state.memoryView,
-      flags: this.state.save.flags,
-      stage: this.state.shared.stage,
-      stageIndex,
-      factions: this.state.save.rep?.factions ?? {},
-    };
+    const conds = this.condContext();
     const result = await this.dialogue.play(d, {
       me: this.host.me,
       meName: this.host.meName,
@@ -240,20 +236,52 @@ export class StoryDirector {
     if (report) {
       await this.state.act({ k: 'story', ev: { k: 'talk', npc: npcId ?? 'phone', dialogue: d.id.split('@')[0], choices: result.choices, money: result.money, mem: result.mem } }, true);
     }
+    return result;
+  }
+
+  /** What dialogue conditions are checked against: our memory view, flags, relationship, factions. */
+  private condContext(): CondContext {
+    return {
+      view: this.state.memoryView,
+      flags: this.state.save.flags,
+      stage: this.state.shared.stage,
+      stageIndex,
+      factions: this.state.save.rep?.factions ?? {},
+    };
+  }
+
+  /** True while a conversation is on screen (other systems shouldn't start one). */
+  get busyTalking() {
+    return this.talking;
   }
 
   /** Talking to the other player when a co-op step asks for it. */
+  /** A step that plays a dialogue with the partner: talk/choose with npc 'partner', or an agree decision (MISSIONS.md). */
+  private partnerStep() {
+    return this.state.stepWaiting((st) => ((st.k === 'talk' || st.k === 'choose') && st.npc === 'partner') || (st.k === 'agree' && this.state.save.flags[st.key] === undefined));
+  }
+
   partnerTalkLabel() {
-    const s = this.state.stepWaiting((st) => st.k === 'talk' && st.npc === 'partner');
-    return s ? `Talk to ${this.host.partnerName} ★` : null;
+    const s = this.partnerStep();
+    if (!s) return null;
+    return s.step.k === 'agree' ? `Decide together with ${this.host.partnerName} ★` : `Talk to ${this.host.partnerName} ★`;
   }
 
   talkToPartner() {
-    const s = this.state.stepWaiting((st) => st.k === 'talk' && st.npc === 'partner');
+    const s = this.partnerStep();
     if (!s) return;
-    const d = dialogueFor((s.step as Extract<StepDef, { k: 'talk' }>).dialogue, this.host.me);
+    const d = dialogueFor((s.step as Extract<StepDef, { k: 'talk' | 'choose' | 'agree' }>).dialogue, this.host.me);
     if (d) this.runDialogue(d, 'partner');
   }
+
+  /** Plays a dialogue by id with the partner (e.g. an argument after disagreeing); not reported to the quest engine. */
+  playPartnerDialogue(id: string) {
+    const d = dialogueFor(id, this.host.me);
+    if (d) this.runDialogue(d, 'partner', false);
+  }
+
+  /** Map target for step kinds this director can't place itself (Missions supplies them). */
+  objectiveHook?: (s: StepDef) => THREE.Vector3 | null;
 
   private checkCalls(dt: number) {
     if (this.talking || this.host.busy()) return;
@@ -274,14 +302,16 @@ export class StoryDirector {
 
   private checkGoto(p: THREE.Vector3) {
     for (const a of this.state.activeQuests()) {
-      if (a.step.k !== 'goto') continue;
-      const pos = this.places.pos(a.step.place, this.host.me);
-      const key = `${a.q.id}:${a.index}`;
+      // A timed step completes through its inner step (MISSIONS.md); retries restart its clock, hence stepAt in the key.
+      const st = a.step.k === 'timed' ? a.step.inner : a.step;
+      if (st.k !== 'goto') continue;
+      const pos = this.places.pos(st.place, this.host.me);
+      const key = `${a.q.id}:${a.index}:${this.state.save.quests[a.q.id]?.stepAt ?? 0}`;
       if (!pos || this.sentGoto.has(key)) continue;
-      const r = a.step.radius ?? 6;
+      const r = st.radius ?? 6;
       if (Math.hypot(pos.x - p.x, pos.z - p.z) < r && Math.abs(pos.y - p.y) < 3) {
         this.sentGoto.add(key);
-        this.state.act({ k: 'story', ev: { k: 'goto', place: a.step.place } }, true);
+        this.state.act({ k: 'story', ev: { k: 'goto', place: st.place } }, true);
       }
     }
   }
@@ -332,6 +362,7 @@ export class StoryDirector {
         if (a.q.id === 'a2_office') pos = this.places.pos('office', this.host.me);
         break;
     }
+    if (!pos && this.objectiveHook) pos = this.objectiveHook(s);
     const count = s.k === 'job' ? `${a.count}/${s.tasks}` : undefined;
     return { title: `${a.q.chapter} · ${a.q.title}`, text, pos, count };
   }

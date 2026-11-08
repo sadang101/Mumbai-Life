@@ -95,8 +95,12 @@ export const BROKERAGE_FLAT = 20;
 export const BROKERAGE_PCT = 0.001;
 /** Price impact of a player's order: fraction per rupee traded (0.02% per ₹1L). */
 export const IMPACT_PER_RUPEE = 0.0002 / 1e5;
-/** Max holding value per stock as a fraction of its daily traded value. */
-export const POSITION_CAP = 0.05;
+/**
+ * Max holding value per stock as a fraction of its listed daily traded value. The listed values are
+ * real-market sized, so the game's own float is 1% of that and the 5% rule becomes 0.05% here:
+ * ~₹1.25 crore in the biggest banks, ~₹7.5 lakh in Kesari Chai.
+ */
+export const POSITION_CAP = 0.0005;
 export const RISK_FREE = 0.065;
 
 export const OPEN_MIN = 9 * 60 + 15;

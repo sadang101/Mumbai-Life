@@ -2,7 +2,7 @@
 
 export type CrimeKind =
   | 'ticketless' | 'shoplift' | 'pickpocket' | 'assault' | 'smuggling' | 'betting' | 'fencing'
-  | 'laundering' | 'big_job' | 'insider_trading' | 'bribery' | 'resisting' | 'framed';
+  | 'laundering' | 'big_job' | 'insider_trading' | 'bribery' | 'resisting' | 'framed' | 'dine_and_dash';
 
 export interface CrimeDef {
   name: string;
@@ -25,6 +25,7 @@ export const CRIMES: Record<CrimeKind, CrimeDef> = {
   insider_trading: { name: 'Insider trading', severity: 2, wanted: 0 },
   bribery: { name: 'Bribing an officer', severity: 1, wanted: 0 },
   resisting: { name: 'Resisting arrest', severity: 1, wanted: 1 },
+  dine_and_dash: { name: 'Leaving without paying', severity: 1, wanted: 1 },
   framed: { name: 'Possession of stolen phones', severity: 3, wanted: 3 },
 };
 
@@ -51,8 +52,16 @@ export interface JailTerm {
   lawyer: boolean;
   /** Court hearing still to come (sentence not yet decided). */
   hearing: boolean;
-  /** Fine to pay for a lock-up release. */
+  /** Fine charged for a lock-up release. */
   fine: number;
+  /** Original sentence length in game minutes (the good-behaviour cap is 30% of it). */
+  length: number;
+  /** Minutes already taken off for good behaviour. */
+  cut?: number;
+  /** Game day of the last roll call attended. */
+  countDay: number;
+  /** Partner visiting right now. */
+  visiting: boolean;
 }
 
 export interface CrimeState {
@@ -89,6 +98,7 @@ export interface ShadyJob {
 }
 
 export function newCrimeState(): CrimeState {
+  // (fields listed in CrimeState)
   return {
     dirty: 0, wanted: 0, wantedAt: 0, seenAt: 0, record: [], jail: null, stopDay: 0,
     launderDay: 0, launderedToday: 0, heat: 0, stolen: {}, job: null,
@@ -131,4 +141,56 @@ export function jailSlot(hour: number, minute: number): { id: string; label: str
   if (m < 18 * 60 + 30) return { id: 'count', label: 'Evening count (yard)' };
   if (m < 21 * 60) return { id: 'dinner', label: 'Dinner and barrack' };
   return { id: 'sleep', label: 'Lights out' };
+}
+
+// ---------------------------------------------------------------- detection and payouts (server-owned, PRINCIPLES E9)
+/**
+ * Minimum chance a crime is noticed, whatever the client reports. Client reports (police in view,
+ * witnesses) can only raise it. Low police rep in the neighbourhood raises it further.
+ */
+export const DETECTION_MIN: Partial<Record<CrimeKind, number>> = {
+  pickpocket: 0.15, shoplift: 0.12, assault: 0.3, smuggling: 0.1, betting: 0.08, fencing: 0.05, laundering: 0.03,
+};
+/** Chance the attempt itself works, from the mini-game quality (0..1). */
+export function attemptChance(kind: CrimeKind, quality: number) {
+  const q = Math.max(0, Math.min(1, quality));
+  if (kind === 'pickpocket') return 0.3 + 0.6 * q;
+  if (kind === 'shoplift') return 0.35 + 0.55 * q;
+  return 0.5 + 0.4 * q;
+}
+/** Pickpocket haul range (cash, rupees) and chance of a phone to fence. */
+export const PICKPOCKET_CASH: [number, number] = [50, 800];
+export const PICKPOCKET_PHONE_CHANCE = 0.2;
+/** What the fence pays for stolen goods: 40% of these values, as dirty money. */
+export const STOLEN_VALUES: Record<string, { name: string; value: number }> = {
+  stolen_phone: { name: 'Stolen phone', value: 6000 },
+  stolen_wallet: { name: 'Stolen wallet', value: 1500 },
+};
+export const FENCE_RATE = 0.4;
+/** Smuggling run pay (dirty), by how fast the drop is made. */
+export const SMUGGLING_PAY: [number, number] = [3000, 8000];
+export const SMUGGLING_MINUTES = 120;
+/** Win chance in a fist fight from mini-game quality, fitness (0..100) and energy (0..100). */
+export function fightChance(quality: number, fitness: number, energy: number) {
+  return Math.max(0.05, Math.min(0.95, 0.15 + 0.6 * Math.max(0, Math.min(1, quality)) + fitness / 250 + (energy - 50) / 250));
+}
+
+// ---------------------------------------------------------------- Arthur Road (interior far off the map, like the chawl)
+export const JAIL_ORIGIN = { x: 64000, y: 0, z: 60000 };
+/** Spots relative to JAIL_ORIGIN (metres). */
+export const JAIL_SPOTS = {
+  barrack: { x: 0, z: -14 },
+  bunks: { x: 6, z: -16 },
+  yard: { x: 0, z: 12 },
+  mess: { x: -16, z: -6 },
+  workshop: { x: 16, z: -6 },
+  phone: { x: -8, z: 4 },
+  visitInmate: { x: 22, z: 10 },
+  visitVisitor: { x: 22, z: 13.2 },
+  lockup: { x: -22, z: 12 },
+} as const;
+export const JAIL_RADIUS = 40;
+
+export function inJailArea(x: number, z: number) {
+  return Math.abs(x - JAIL_ORIGIN.x) < JAIL_RADIUS && Math.abs(z - JAIL_ORIGIN.z) < JAIL_RADIUS;
 }

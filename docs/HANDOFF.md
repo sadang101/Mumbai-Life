@@ -1,3 +1,45 @@
+# Review and city life (1 Nov 2026, later)
+
+- **Qoder's NPC memory reviewed and fixed** (details: `docs/reviews/qoder-npc-memory.md`):
+  - Conversations could be used to cheat: the server trusted whatever money, flags and NPC trust the
+    game reported after a conversation. It now only accepts what that conversation actually offers.
+  - Removed actions that let anyone farm NPC trust and street reputation.
+  - "Pay later" at shops now gives you the item.
+  - NPCs no longer treat you as if you did what your partner did.
+- **Street encounters**: every 20–40 game minutes outdoors, someone may need you: a lost visitor, a
+  shopkeeper unloading rice sacks, an auto driver arguing over the fare, a street musician, and (after
+  the Missing Package) a man in a black jacket following you. Helping raises your street reputation in
+  that neighbourhood.
+- **The city remembers you, visibly now:**
+  - Shops: after 5 visits you're a regular, with a greeting, 5% off and a "Pay later" tab
+    (up to ₹200, settle within 3 days or they stop serving you).
+  - NPC small talk changes with what they remember. Fatima has a Chat option: be kind and she warms
+    to you (at most a little per day), be rude and she turns curt, or refuses to talk for a while.
+  - Gossip: help someone on a Dadar street and Chotu sees it; a day later Fatima and Kaka know too.
+    Rudeness spreads the same way.
+  - Dev commands: `/npc <id>`, `/rep`, `/event directions` (start an encounter now).
+- **Crime, police and jail** (Sonnet, Phase 7 v1): pickpocketing, shoplifting, fights (F, a timing
+  game), wanted stars, constables who chase you, lock-up with fines, court hearings, Arthur Road jail
+  (workshop wages, roll call, good-behaviour days, inmates including Kabir), bail from the joint
+  account, visiting hours, black money, hawala in Dongri, Bhau's smuggling runs, the pawn shop. The
+  server decides every outcome. Not yet: police jeeps, roadblocks and home raids at ★3–5.
+- **Mission engine upgrades** (Sonnet): branching stories, decisions you must agree on, chapters where
+  each of you plays a different part, cutscenes, chases, following someone, timers, and text threads
+  from story characters and unknown numbers in Messages.
+- **Act 2 thriller chapters** (Opus): Marine Drive at night, walking Anna to Meera's, 11:47 PM in the
+  Byculla lane (the injured man, the black bag, a 4-minute escape while Anna gets a worried text), and
+  opening the bag on the terrace: ₹25 lakh, a locked phone, a list of police officers, Project Raat,
+  and Anna's missing uncle in a photo. You must agree what to do (police / keep / give back); each
+  path ends with a message from an unknown number. Played through end to end with two players
+  (headless).
+- **Restaurant menus** (Sonnet, Phase 5 started): 10 cuisines with prices by neighbourhood.
+- **Was next (now in progress):** mission-engine upgrades for the Act 2 thriller (Sonnet), then Phase 5: restaurants you
+  can sit in, the Phoenix Pallazo mall, flats to rent or buy, and furniture
+  (`docs/design/PHASE5.md`).
+- **Faster crowd** (Sonnet): distant pedestrians use a lighter model, about 71% fewer crowd
+  triangles. Kerbs need fewer draw calls, the crowd and partner code no longer waste memory every
+  frame, and the server compresses game files (the road data downloads at 1.1 MB instead of 3.6 MB).
+
 # Streets & graphics sprint (1 Nov 2026, Opus lead + Sonnet)
 
 Specs: `docs/design/` (architecture, economy, NPC memory, market, crime/jail, missions, relationship,

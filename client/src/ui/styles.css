@@ -471,3 +471,7 @@ input { font: inherit; }
 
 /* F3 frame profiler */
 .profiler { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,0.72); color: #cfe8d0; font: 11px/1.35 ui-monospace, Consolas, monospace; z-index: 90; pointer-events: none; white-space: pre; }
+
+/* Shop memory: regular's greeting / banned */
+.regular-note { padding: 7px 10px; border-radius: 9px; background: rgba(255, 194, 51, 0.1); color: #ffe39a; font-size: 12px; font-style: italic; margin-bottom: 6px; }
+.regular-note.bad { background: rgba(255, 93, 93, 0.12); color: #ffb3b3; }

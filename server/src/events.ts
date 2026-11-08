@@ -17,6 +17,8 @@ export type GameEvent =
   | { k: 'interaction'; who: string; partner: string; kind: string }
   /** A quest step completed; `step` equals the step count when the whole quest is done. */
   | { k: 'story'; who: string; quest: string; step: number }
+  /** A table finished a meal and paid (PHASE5 5A); `diners` are the players who ate there. Dates hang off this (RELATIONSHIP.md). */
+  | { k: 'meal_finished'; rest: string; table: number; diners: string[] }
   | { k: 'market_trade'; who: string; symbol: string; side: 'buy' | 'sell'; value: number; tip?: string };
 
 type Listener = (e: GameEvent) => void;

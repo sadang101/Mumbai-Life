@@ -1,5 +1,5 @@
 import {
-  ITEMS, NPC_BY_ID, PAY_LATER_MAX, REGULAR_DISCOUNT, REGULAR_VISITS, clamp100, normalizeNpcs,
+  ITEMS, NPC_BY_ID, shopMenu, PAY_LATER_MAX, REGULAR_DISCOUNT, REGULAR_VISITS, SHOP_STOCK, clamp100, normalizeNpcs, toGameTime,
   type ActionReq, type FactionId, type MemEffect, type MemoryTag, type MemoryView, type NpcMemory,
   type PlayerSave, type RepState, type ShopMemory, type WorldNpcs,
 } from '@ml/shared';
@@ -41,7 +41,17 @@ export class MemoryModule implements ServerModule {
 
   private addFact(npcId: string, who: string, tag: MemoryTag, weight: number) {
     const m = this.npc(npcId);
-    m.facts.unshift({ at: Math.round(this.host.gameMinutes()), who, tag, weight });
+    const now = Math.round(this.host.gameMinutes());
+    // The same thing again on the same day refreshes the memory instead of crowding out others
+    // (only 12 are kept, and a remembered kindness shouldn't be pushed out by small talk).
+    const same = m.facts.findIndex((f) => f.who === who && f.tag === tag && now - f.at < GAME_DAY);
+    if (same >= 0) {
+      const [f] = m.facts.splice(same, 1);
+      f.weight = Math.max(f.weight, weight);
+      m.facts.unshift(f);
+      return;
+    }
+    m.facts.unshift({ at: now, who, tag, weight });
     if (m.facts.length > 12) m.facts.length = 12;
   }
 
@@ -72,13 +82,25 @@ export class MemoryModule implements ServerModule {
     h.police = clamp100(h.police + delta);
   }
 
+  /** Positive trust each player has earned from chat with each NPC today (key: npc|pid|day). */
+  private chatGains = new Map<string, number>();
+
   /** Applies one memory effect carried by a dialogue choice (or an event). */
   private applyMem(pid: string, speaker: string, mem: MemEffect) {
     const target = mem.npc ?? speaker;
     if (NPC_BY_ID[target]) {
       const weight = Math.max(5, Math.abs(mem.trust ?? 0));
       this.addFact(target, pid, mem.tag, weight);
-      if (mem.trust) this.addTrust(target, pid, mem.trust);
+      let delta = mem.trust ?? 0;
+      // Repeatable chats can't be farmed (PRINCIPLES.md E9): at most +6 trust per NPC per game day.
+      if (delta > 0) {
+        const key = `${target}|${pid}|${Math.floor(this.host.gameMinutes() / GAME_DAY)}`;
+        const used = this.chatGains.get(key) ?? 0;
+        delta = Math.min(delta, Math.max(0, 6 - used));
+        this.chatGains.set(key, used + delta);
+        if (this.chatGains.size > 500) this.chatGains.clear();
+      }
+      if (delta) this.addTrust(target, pid, delta);
       if (mem.tag === 'insulted') this.npc(target).mood = clamp100(this.npc(target).mood - 30);
     }
     if (mem.rep) {
@@ -154,28 +176,35 @@ export class MemoryModule implements ServerModule {
     switch (a.k) {
       case 'pay_later': return this.payLater(s, a.shop, a.item);
       case 'settle_debt': return this.settleDebt(s, a.shop);
-      case 'helped':
-        this.host.emit({ k: 'helped', who: s.id, npc: a.npc, how: a.how, hood: a.hood });
-        return { ok: true };
-      case 'insult':
-        this.host.emit({ k: 'insulted', who: s.id, npc: a.npc });
-        return { ok: true };
+      // `helped` / `insulted` are emitted by server-side systems (city events, dialogue), never asked
+      // for by a client: a client action here would let anyone farm trust and street rep.
       default: return undefined;
     }
   }
 
   /** A regular may take up to ₹200 of goods on credit; unpaid for 3 days -> banned. */
   private payLater(s: PlayerSave, shopId: string, itemId: string): Result {
+    // Same checks as a normal purchase: a real shop that stocks the item and is open now.
+    const shopDef = this.host.places.shops.get(shopId);
+    const entry = shopDef ? shopMenu(shopDef, this.host.places.hoodAt(shopDef.x, shopDef.z)).find((e) => e.item === itemId) : undefined;
+    if (!shopDef || !entry) return { ok: false, msg: "This shop doesn't sell that." };
+    if (shopDef.hours) {
+      const h = toGameTime(this.host.gameMinutes()).hour;
+      if (h < shopDef.hours[0] || h >= shopDef.hours[1]) return { ok: false, msg: 'Closed right now' };
+    }
     const sm = this.shop(shopId);
     if ((sm.visits[s.id] ?? 0) < REGULAR_VISITS) return { ok: false, msg: 'They only give credit to regulars.' };
     if (sm.banned[s.id]) return { ok: false, msg: 'Settle what you owe first.' };
-    const price = ITEMS[itemId]?.price ?? 0;
+    const price = entry.price;
     if (price <= 0 || price > PAY_LATER_MAX) return { ok: false, msg: 'That is too much to put on credit.' };
     if ((sm.owes[s.id] ?? 0) + price > PAY_LATER_MAX) return { ok: false, msg: 'Your tab is already full.' };
     sm.owes[s.id] = (sm.owes[s.id] ?? 0) + price;
-    sm.owedAt[s.id] = Math.round(this.host.gameMinutes());
+    // The 3-day clock starts with the first unpaid item, not the latest one.
+    sm.owedAt[s.id] ??= Math.round(this.host.gameMinutes());
+    s.inventory[itemId] = (s.inventory[itemId] ?? 0) + 1;
+    this.host.dirty(s.id);
     this.pushView(s.id);
-    return { ok: true, msg: `On your tab (₹${sm.owes[s.id]} owed).` };
+    return { ok: true, msg: `${ITEMS[itemId].name} on your tab (₹${sm.owes[s.id]} owed).` };
   }
 
   private settleDebt(s: PlayerSave, shopId: string): Result {
@@ -255,7 +284,8 @@ export class MemoryModule implements ServerModule {
       if (!m) continue;
       trust[id] = m.trust[pid] ?? 0;
       mood[id] = Math.round(m.mood);
-      facts[id] = [...new Set(m.facts.map((f) => f.tag))];
+      // Only what this NPC remembers about *this* player; the partner's history is theirs.
+      facts[id] = [...new Set(m.facts.filter((f) => f.who === pid).map((f) => f.tag))];
     }
     const regular: string[] = [];
     const banned: string[] = [];

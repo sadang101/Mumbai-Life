@@ -29,5 +29,7 @@ export function normalizeSave(s: PlayerSave): PlayerSave {
   s.portfolio = normalizePortfolio(s.portfolio);
   s.crime = normalizeCrime(s.crime);
   s.rep = normalizeRep(s.rep);
+  s.threads ??= {};
+  s.dining ??= null;
   return s;
 }

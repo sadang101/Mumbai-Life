@@ -46,6 +46,13 @@ when it ends for every participating player. Uses the existing dialogue camera a
 Needed for: the Byculla incident, the raid, Kaka's funeral, the proposal, the wedding, the endings.
 
 ### 5. City events (random, outside the story)
+**v1 built (Opus, 1 Nov):** 5 events (directions, shopkeeper needs a hand, auto-fare argument, street
+musician, and the man following you once `dockyard_noticed` is set). Server `CityEventsModule` spawns
+one near an outdoor player every 18–40 game minutes, validates the chosen outcome against the
+definition, and emits `helped` with the neighbourhood (nearest station). Remaining from the starter
+set below: lost child, road accident, missing-person poster, baraat, festival pandal, sudden rain,
+traffic jam.
+
 `shared/src/story/events.ts`: small self-contained encounters the server spawns near a player every
 10–25 game minutes outdoors (not during a story step or in a vehicle). Each event:
 `{ id, where: 'street'|'station'|'market', hours?, weight, actors: NPC templates, dialogue, outcomes }`.

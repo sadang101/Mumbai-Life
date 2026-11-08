@@ -52,6 +52,11 @@ export class Phone {
   trainsTab?: (body: HTMLElement) => (() => void) | void;
   private tabCleanup: (() => void) | null = null;
 
+  /** The renderer registered for an app (so another system can wrap it). */
+  renderer(id: string) {
+    return this.renderers.get(id);
+  }
+
   register(id: string, r: AppRenderer) {
     this.renderers.set(id, r);
   }

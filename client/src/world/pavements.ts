@@ -10,10 +10,13 @@ export interface GeoSink {
 
 export interface FootpathSinks {
   top: GeoSink;
-  /** Kerb faces on main roads (painted black and yellow) and everywhere else (plain concrete). */
-  kerbPainted: GeoSink;
-  kerbPlain: GeoSink;
+  /** Kerb faces: one mesh with an atlas (painted black and yellow on main roads, plain concrete elsewhere). */
+  kerb: GeoSink;
 }
+
+/** Atlas rows (v ranges, padded against filtering bleed): plain concrete below, painted above. */
+const KERB_PLAIN: [number, number] = [0.03, 0.47];
+const KERB_PAINTED: [number, number] = [0.53, 0.97];
 
 /** Road surface height (ribbons are drawn at 0.04). */
 const ROAD_Y = 0.04;
@@ -53,7 +56,8 @@ export function buildFootpaths(
     nx.push(ax / l); nz.push(az / l);
     miter.push(Math.min(2.5, 1 / Math.max(0.2, (ax / l) * px + (az / l) * pz)));
   }
-  const kerb = painted ? out.kerbPainted : out.kerbPlain;
+  const kerb = out.kerb;
+  const kv = painted ? KERB_PAINTED : KERB_PLAIN;
   for (const side of [1, -1]) {
     const inner = (w / 2) * side, outer = (w / 2 + pw) * side, mid = (w / 2 + pw / 2) * side;
     const at = (i: number, off: number) => [p[i * 2] + nx[i] * off * miter[i], p[i * 2 + 1] + nz[i] * off * miter[i]] as const;
@@ -62,7 +66,7 @@ export function buildFootpaths(
     let acc = 0;
     const close = (ix: number, iz: number, ox: number, oz: number) => {
       if (!run) return;
-      cap(out.top, kerb, ox, oz, ix, iz, h, side);
+      cap(kerb, ox, oz, ix, iz, h);
       run = null;
     };
     for (let i = 0; i < n - 1; i++) {
@@ -81,13 +85,13 @@ export function buildFootpaths(
         const o0x = lerp(oa0x, ob0x, f0), o0z = lerp(oa0z, ob0z, f0), o1x = lerp(oa0x, ob0x, f1), o1z = lerp(oa0z, ob0z, f1);
         if (!run) {
           run = { ix: i0x, iz: i0z, ox: o0x, oz: o0z, dist: acc + segLen * f0 };
-          cap(out.top, kerb, i0x, i0z, o0x, o0z, h, side);
+          cap(kerb, i0x, i0z, o0x, o0z, h);
         }
         const d0 = acc + segLen * f0, d1 = acc + segLen * f1;
         hquad(out.top, i0x, i0z, o0x, o0z, o1x, o1z, i1x, i1z, h);
         // Kerb face towards the road, back face towards the buildings.
-        vquad(kerb, i0x, i0z, i1x, i1z, ROAD_Y, h, -nx[i] * side, -nz[i] * side, d0, d1);
-        vquad(out.kerbPlain, o0x, o0z, o1x, o1z, 0, h, nx[i] * side, nz[i] * side, d0, d1);
+        vquad(kerb, i0x, i0z, i1x, i1z, ROAD_Y, h, -nx[i] * side, -nz[i] * side, d0, d1, kv);
+        vquad(kerb, o0x, o0z, o1x, o1z, 0, h, nx[i] * side, nz[i] * side, d0, d1, KERB_PLAIN);
         run.ix = i1x; run.iz = i1z; run.ox = o1x; run.oz = o1z;
       };
       for (let j = 0; j <= k; j++) {
@@ -131,23 +135,23 @@ function hquad(b: GeoSink, ax: number, az: number, bx: number, bz: number, cx: n
 }
 
 /** Vertical quad from (x0,z0) to (x1,z1), facing (fx, fz). */
-function vquad(b: GeoSink, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, fx: number, fz: number, u0: number, u1: number) {
+function vquad(b: GeoSink, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, fx: number, fz: number, u0: number, u1: number, v: [number, number] = KERB_PLAIN) {
   const dx = x1 - x0, dz = z1 - z0;
   if (dx * dx + dz * dz < 1e-6) return;
   const l = Math.hypot(fx, fz) || 1;
   fx /= l; fz /= l;
   const s = b.count;
-  b.vert(x0, y0, z0, fx, 0, fz, u0, 0);
-  b.vert(x1, y0, z1, fx, 0, fz, u1, 0);
-  b.vert(x1, y1, z1, fx, 0, fz, u1, 1);
-  b.vert(x0, y1, z0, fx, 0, fz, u0, 1);
+  b.vert(x0, y0, z0, fx, 0, fz, u0, v[0]);
+  b.vert(x1, y0, z1, fx, 0, fz, u1, v[0]);
+  b.vert(x1, y1, z1, fx, 0, fz, u1, v[1]);
+  b.vert(x0, y1, z0, fx, 0, fz, u0, v[1]);
   // (B-A)×(C-A) is proportional to (-dz, 0, dx)
   if (-dz * fx + dx * fz > 0) { b.tri(s, s + 1, s + 2); b.tri(s, s + 2, s + 3); }
   else { b.tri(s, s + 2, s + 1); b.tri(s, s + 3, s + 2); }
 }
 
 /** End face of a footpath run (between its inner and outer corners). */
-function cap(_top: GeoSink, kerb: GeoSink, ax: number, az: number, bx: number, bz: number, h: number, _side: number) {
+function cap(kerb: GeoSink, ax: number, az: number, bx: number, bz: number, h: number) {
   // Facing: either way is fine for a 15 cm face; draw both so it is never culled.
   const dx = bx - ax, dz = bz - az;
   vquad(kerb, ax, az, bx, bz, 0, h, -dz, dx, 0, 1);
@@ -155,35 +159,35 @@ function cap(_top: GeoSink, kerb: GeoSink, ax: number, az: number, bx: number, b
 }
 
 // ---------------------------------------------------------------- materials
-let cached: { top: THREE.Material; painted: THREE.Material; plain: THREE.Material } | null = null;
+let cached: { top: THREE.Material; kerb: THREE.Material } | null = null;
 
-function kerbTexture(painted: boolean) {
+/** Kerb atlas: plain concrete in the bottom half, black/yellow blocks (0.5 m each, u = metres) in the top half. */
+function kerbTexture() {
   const c = document.createElement('canvas');
   c.width = 128;
-  c.height = 16;
+  c.height = 32;
   const ctx = c.getContext('2d')!;
-  if (painted) {
-    // Mumbai kerbs: alternate black and yellow blocks, 0.5 m each (u = metres).
-    ctx.fillStyle = '#f1c40f';
-    ctx.fillRect(0, 0, 64, 16);
-    ctx.fillStyle = '#1d1d1d';
-    ctx.fillRect(64, 0, 64, 16);
-  } else {
-    ctx.fillStyle = '#a7a39b';
-    ctx.fillRect(0, 0, 128, 16);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(126, 0, 2, 16);
+  // Canvas y runs down, texture v runs up: rows 0-15 are the painted (top) half.
+  ctx.fillStyle = '#f1c40f';
+  ctx.fillRect(0, 0, 64, 16);
+  ctx.fillStyle = '#1d1d1d';
+  ctx.fillRect(64, 0, 64, 16);
+  ctx.fillStyle = '#a7a39b';
+  ctx.fillRect(0, 16, 128, 16);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  ctx.fillRect(126, 16, 2, 16);
+  // Grime along the bottom of each half
+  for (const y0 of [0, 16]) {
+    const g = ctx.createLinearGradient(0, y0 + 16, 0, y0);
+    g.addColorStop(0, 'rgba(0,0,0,0.25)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, 128, 16);
   }
-  // Grime along the bottom
-  const g = ctx.createLinearGradient(0, 0, 0, 16);
-  g.addColorStop(0, 'rgba(0,0,0,0.25)');
-  g.addColorStop(0.5, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 16);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
-  t.repeat.set(1, 1);
+  t.wrapT = THREE.ClampToEdgeWrapping;
   t.anisotropy = 16;
   return t;
 }
@@ -192,8 +196,7 @@ function kerbTexture(painted: boolean) {
 export function footpathMaterials(sidewalk: THREE.MeshStandardMaterial) {
   if (cached) return cached;
   const top = new THREE.MeshStandardMaterial({ map: sidewalk.map, color: sidewalk.color.clone(), roughness: 0.95 });
-  const painted = new THREE.MeshStandardMaterial({ map: kerbTexture(true), roughness: 0.85 });
-  const plain = new THREE.MeshStandardMaterial({ map: kerbTexture(false), roughness: 0.9 });
-  cached = { top, painted, plain };
+  const kerb = new THREE.MeshStandardMaterial({ map: kerbTexture(), roughness: 0.88 });
+  cached = { top, kerb };
   return cached;
 }

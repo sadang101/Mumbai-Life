@@ -132,3 +132,7 @@ Each lens is a question; the answer is a finding and a decision.
 7. Every feature has acceptance criteria, including a two-player check where relevant.
 8. Run every design change through at least the Essential Experience, Cooperation and Meaningful
    Choices lenses.
+9. **Never trust a client-reported reward.** Any action that grants money, items, flags, trust or
+   reputation is validated against data the server owns (the dialogue's declared choices via
+   `dialogueEffects`, the shop's stock, the active city event...). Client-callable actions must not be
+   repeatable sources of reward. (Found twice in review: dialogue effects and Qoder's `helped` action.)

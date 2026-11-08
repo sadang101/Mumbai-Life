@@ -1,30 +1,18 @@
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { ACCOUNTS, NET_SEND_HZ, type ClientMsg } from '@ml/shared';
+import { ACCOUNTS, NET_SEND_HZ, registerDevQuests, type ClientMsg } from '@ml/shared';
 import { loadAccounts, verifyPasscode } from './accounts.ts';
 import { config } from './config.ts';
 import { JsonFileStore } from './store.ts';
+import { serveStatic } from './static.ts';
 import { World, send } from './world.ts';
 
+// Dev-only test quests for the quest-engine features (MISSIONS.md), never in production.
+if (!config.production) registerDevQuests();
 const accounts = loadAccounts();
 const world = new World(new JsonFileStore());
 
-// ---------------------------------------------------------------- static client (production)
-const MIME: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.wasm': 'application/wasm',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.glb': 'model/gltf-binary',
-  '.bin': 'application/octet-stream',
-};
-
+// ---------------------------------------------------------------- static client (production, compressed: static.ts)
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
   if (urlPath === '/health') {
@@ -32,19 +20,7 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, online: world.sessions.size }));
     return;
   }
-  const root = config.clientDist;
-  let file = path.normalize(path.join(root, urlPath));
-  if (!file.startsWith(root)) {
-    res.writeHead(403).end();
-    return;
-  }
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(root, 'index.html');
-  if (!fs.existsSync(file)) {
-    res.writeHead(404).end('Client not built. In development open the Vite dev server instead.');
-    return;
-  }
-  res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] ?? 'application/octet-stream' });
-  fs.createReadStream(file).pipe(res);
+  serveStatic(config.clientDist, urlPath, req, res);
 });
 
 // ---------------------------------------------------------------- websocket

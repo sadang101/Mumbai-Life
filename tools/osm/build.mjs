@@ -661,6 +661,10 @@ put('dadar_station', dadarW.x, dadarW.z, { name: 'Dadar station' });
   at('pawn_shop', 18.947, 72.834, 'Bharat Watch Co. (pawn)');
   at('crime_branch', 18.9465, 72.8347, 'Mumbai Police HQ · Crime Branch');
   at('rohan_office', 19.0596, 72.8295, 'Mehta Ventures, Bandra');
+  // Act 2 thriller (STORY.md ch. 18–21)
+  at('marine_drive', 18.9440, 72.8232, 'Marine Drive promenade');
+  at('byculla_lane', 18.9772, 72.8344, 'Old mill lane, Byculla');
+  at('meera_flat', 18.9707, 72.8226, "Meera's building, Agripada");
   at('hotel_gala', 18.9217, 72.8330, 'The Gateway Palace Hotel, Colaba');
 }
 // The chawl: a 3–5 storey building 150–450 m west of Dadar station with a road at its door

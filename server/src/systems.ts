@@ -3,6 +3,9 @@ import { EventBus } from './events.ts';
 import type { Life } from './life.ts';
 import { MarketModule } from './market.ts';
 import { MemoryModule } from './memory.ts';
+import { CrimeModule } from './crime.ts';
+import { DiningModule } from './dining.ts';
+import { CityEventsModule } from './cityEvents.ts';
 import { ModuleRegistry, type ModuleHost } from './modules.ts';
 import type { Places } from './places.ts';
 
@@ -56,6 +59,9 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
   };
   const market = w.modules.add(new MarketModule(host, saved?.market));
   const memory = w.modules.add(new MemoryModule(host, saved?.npcs));
+  const cityEvents = w.modules.add(new CityEventsModule(host));
+  const crime = w.modules.add(new CrimeModule(host));
+  w.modules.add(new DiningModule(host, (s, kind) => crime.commit(s, kind)));
   // Handing an item to the partner standing next to you (SPRINT_STREETS §3).
   w.modules.add({
     handle(s, a) {
@@ -86,6 +92,7 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
     host,
     market,
     memory,
+    crime,
     shopRefuses(pid: string, shop: string): string | null {
       return memory.shopRefuses(pid, shop);
     },
@@ -111,10 +118,15 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
         s.bank += Number(a) || 0;
         return true;
       }
+      if (cmd === 'event' && a) {
+        w.notify(id, cityEvents.spawnNow(id, a) ? `Encounter: ${a}` : `No event called ${a}`, 'info');
+        return true;
+      }
       if (cmd === 'npc' && a) {
         w.notify(id, memory.describeNpc(a), 'info');
         return true;
       }
+      if (crime.dev(id, cmd, a)) return true;
       if (cmd === 'rep') {
         w.notify(id, memory.describeRep(id), 'info');
         return true;

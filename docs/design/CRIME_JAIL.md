@@ -112,6 +112,45 @@ crime: { dirty: number; wanted: number; wantedAt: number; record: { at: number; 
   Anna's Fight chapter on the outside.
 - Offline: an offline player in jail serves no time unless `WORLD_ALWAYS_RUNNING` (stated rule).
 
+
+## Trust rules (PRINCIPLES.md E9), as implemented
+
+- **Attempts, not outcomes.** The client sends `{ k: 'crime', kind, quality }` (pickpocket/shoplift) and
+  `{ k: 'fight', quality, started }` with the mini-game quality (0..1). The server rolls success from
+  `attemptChance(kind, quality)` and the fight from `fightChance(quality, fitness, energy)`.
+- **Detection has a server floor.** `DETECTION_MIN` per crime kind (+0.1 where the neighbourhood's police
+  rep is below −20). The client may report `policeNear` / `witnesses`, but they only *raise* the chance
+  (police in view → ≥ 0.9; each witness +0.08, up to 0.85). A failed attempt adds +0.4. Reporting zero
+  witnesses never makes a crime risk-free.
+- **Payouts come from server tables:** `PICKPOCKET_CASH` (₹50–800) with a 20% chance of a phone for the
+  fence, shoplifting picks an item ≤ ₹300 from that shop's own stock, the fence pays `FENCE_RATE` (40%) of
+  `STOLEN_VALUES`, smuggling pays `SMUGGLING_PAY` scaled by time left, hawala keeps `HAWALA_CUT`.
+- **Arrest only ever hurts the reporter**, so `police: contact` from the client is accepted while wanted
+  and on foot. `police: seen` refreshes the decay timer.
+- Position checks use the server's saved position: hawala/drop at `dongri_contact` (25 m), pickup at
+  `docks_pickup`, jobs at `bhau_office`, fence at `pawn_shop`, visits at `jail_gate` (20 m), roll call in
+  the yard (14 m), shoplifting within 8 m of the shop.
+
+## Implementation notes (Sonnet, 1 Nov)
+
+- Server `server/src/crime.ts` (CrimeModule), shared tables in `shared/src/game/crime.ts`, client
+  `client/src/game/CrimeClient.ts`, `client/src/world/JailInterior.ts`, UI in `client/src/ui/crimeUi.ts`.
+- Arrest: ★1–2 with severity ≤ 2 → lock-up for 2 game hours with a fine from the bank; otherwise Arthur
+  Road with a hearing (plead guilty: severity × 1 days, ×0.7 with a lawyer; not guilty: 20% / 50% with a
+  lawyer to walk free, else severity × 3 days). Bail ₹5,000 × severity (×1.5 after a not-guilty verdict).
+- Good behaviour: each game day with the roll call attended and no fight takes up to a day off, never more
+  than 30% of the sentence in total (short sentences get hours). A fight in jail adds a day.
+- Jail meals keep hunger ≥ 45 at breakfast, lunch and dinner. Collapsing in jail doesn't teleport you to
+  hospital; prisoners can sleep without a home.
+- Witnesses: story NPCs whose current spot is within 30 m are named in the `crime` event, so NPC memory
+  gives them `crime_witnessed` (and police rep in the hood drops by 10).
+- Police v1: 1–3 constables on foot chase at ★2+ (line-of-sight rays report `seen`; 2 s within 1.5 m =
+  caught). A constable within 3 m at ★1–2 can be bribed (₹500 × ★, black money first). **Not yet:** jeeps
+  joining at ★3, roadblocks at ★4, the home raid at ★5, illegal betting, laundering through a business
+  (needs Phase 5 businesses), the Messages app being blocked inside, and a playable yard fight.
+- Dev: `/wanted N`, `/dirty N`, `/arrest <crime>` (at that crime's stars; `framed` = story arrest),
+  `/release`.
+
 ## Acceptance criteria
 1. Pickpocket a ped in view of a constable → ★1; out of sight for 2 game hours → ★0.
 2. Get caught at ★2 → arrest cutscene → nearest police station → fine, released; cash and dirty

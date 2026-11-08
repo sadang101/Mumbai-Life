@@ -130,15 +130,21 @@ the Black File stole it and turned it into a weapon.
 15. **Monsoon** *(co-op)*. Flooded Hindmata, a rescue in waist-deep water.
 16. **Ganpati Bappa Morya.** Festival chapter, immersion at Chowpatty. Peaceful.
 17. **Twenty Thousand.** Money for Aaji.
-18. **Something Between Us** *(co-op)*. Marine Drive at night. One of you asks the other out.
+18. **Something Between Us** *(co-op, built)*. Marine Drive at night, a scene and a quiet talk; you become close. One of you asks the other out.
 19. **A Night to Remember** *(co-op, dating)*. Your first proper date: book a table, buy a gift,
     dress up. Someone follows you both home.
 20. **Vicky's Favour.** Vicky borrows Sarang's delivery ID "for one day".
-21. **The Byculla Incident** *(co-op)*. 11:47 PM, returning from dropping Anna at Meera's. An injured
+21. **The Byculla Incident** *(co-op, built: `a2_dropoff` → `a2_byculla` with roles: Sarang's lane, scene and 4-minute escape; Anna's text from Meera and run home)*. 11:47 PM, returning from dropping Anna at Meera's. An injured
     man throws a black bag into Sarang's scooter: *"Don't trust the police. They've already been paid."*
     A chase through Byculla. Inside: ₹25 lakh, an encrypted phone, photographs, a list of police
     officers, and a document titled **PROJECT RAAT**. Anna recognises one photograph: **Uncle Thomas**.
     The life sim becomes a thriller.
+
+21b. **What's in the Bag** *(co-op, built: `a2_bag`)*. On the terrace: the contents, Anna recognises
+    Thomas. You must **agree** (police / keep / give back); disagreeing plays an argument and you choose
+    again. Branches: `a2_bag_police` (Kadam hides it in his own locker), `a2_bag_keep`, `a2_bag_return`
+    (Dockyard Boys at Mazagaon). Each ends with an unknown-number text. Flags: `bag_choice`,
+    `bag_with_police`/`bag_kept`/`bag_returned`, `act2_bag_done`, `has_black_bag`.
 
 ### Act 3: "Andhera" (Darkness), Days 36–55
 22. **The Underground Contact.** A man in a Dongri restaurant offers to read the phone, for a favour.

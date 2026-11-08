@@ -14,9 +14,13 @@ export type MarketAction =
   | { k: 'cancel_order'; index: number };
 
 export type CrimeAction =
-  /** An attempt; the client says what it saw (police in view, witnesses), the server rolls the outcome. */
-  | { k: 'crime'; kind: CrimeKind; target?: string; policeNear?: boolean; witnesses?: number; hood?: string; x?: number; z?: number }
-  | { k: 'fight'; result: 'win' | 'lose'; npc?: string; policeNear?: boolean; witnesses?: number; hood?: string; x?: number; z?: number }
+  /**
+   * An attempt with its mini-game quality. The client may report what it saw (police in view,
+   * witnesses), which can only raise the risk; the server rolls success, detection and payout (E9).
+   */
+  | { k: 'crime'; kind: 'pickpocket' | 'shoplift'; quality: number; target?: string; policeNear?: boolean; witnesses?: number }
+  /** A fist fight: the server rolls the result from quality, fitness and energy. `started` = you threw the first punch. */
+  | { k: 'fight'; quality: number; started: boolean; policeNear?: boolean; witnesses?: number }
   | { k: 'police'; ev: 'contact' | 'seen' | 'escaped'; x?: number; z?: number }
   | { k: 'bribe'; amount: number }
   | { k: 'pay_fine' }
@@ -32,14 +36,26 @@ export type CrimeAction =
 
 export type MemoryAction =
   | { k: 'pay_later'; shop: string; item: string }
-  | { k: 'settle_debt'; shop: string }
-  | { k: 'helped'; npc: string; how: string; hood: string }
-  | { k: 'insult'; npc: string };
+  | { k: 'settle_debt'; shop: string };
 
 /** Hand an item from your bag to the partner standing next to you (SPRINT_STREETS §3). */
 export type CoupleAction = { k: 'give'; item: string; qty: number };
 
-export type SystemsAction = MarketAction | CrimeAction | MemoryAction | CoupleAction;
+/** Reply to a story text thread with one of the offered replies (MISSIONS.md §6). */
+export type StoryAction = { k: 'text_reply'; thread: string; reply: number } | { k: 'text_read'; thread: string };
+
+/** How a street encounter ended (the outcome must be one the event declares). */
+export type CityEventAction = { k: 'city_event'; id: number; outcome: string };
+
+/** Sit-down restaurants (PHASE5 5A). tip = index into TIP_RATES (0, 5, 10%). from 'pay' = cash then bank. */
+export type DiningAction =
+  | { k: 'dine_sit'; rest: string; table: number; seat: number }
+  | { k: 'order'; items: string[] }
+  | { k: 'eat_order' }
+  | { k: 'pay_bill'; split: boolean; tip: number; from: 'pay' | 'joint' }
+  | { k: 'dine_leave' };
+
+export type SystemsAction = MarketAction | CrimeAction | MemoryAction | CoupleAction | CityEventAction | StoryAction | DiningAction;
 
 /** Walking hand in hand, or one partner carrying the other. The follower's client places them beside the leader. */
 export type LinkKind = 'hold' | 'carry';
@@ -64,7 +80,9 @@ export type SystemsServerMsg =
   | { t: 'npcs'; view: MemoryView }
   | { t: 'link'; link: LinkState | null }
   /** Both clients play the handover animation. */
-  | { t: 'give'; from: string; to: string; item: string; qty: number };
+  | { t: 'give'; from: string; to: string; item: string; qty: number }
+  /** A street encounter spawned near you (null = it's over). */
+  | { t: 'city_event'; ev: { id: number; event: string; x: number; z: number } | null };
 
 /** What the partner can see of your crime state (stars over your head). */
 export type CrimePublic = Pick<CrimeState, 'wanted'> & { jailed: boolean };

@@ -1,6 +1,6 @@
 import {
-  ITEMS, JOB_BY_ID, OUTFIT_BY_ID, ACCOUNTS, outfitKey, validLook, stageIndex, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
-  type ActionReq, type FlagValue, type PlayerSave, type QuestDef, type SharedState, type StepDef, type StoryEvent,
+  ITEMS, TEXTS, evalCond, shopMenu, JOB_BY_ID, OUTFIT_BY_ID, ACCOUNTS, outfitKey, validLook, stageIndex, dialogueEffects, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
+  type ActionReq, type MemoryView, type FlagValue, type PlayerSave, type QuestDef, type SharedState, type StepDef, type StoryEvent,
 } from '@ml/shared';
 import type { Places } from './places.ts';
 import type { GameEvent } from './events.ts';
@@ -24,6 +24,8 @@ export interface LifeHost {
   shopRefuses?(pid: string, shopId: string): string | null;
   /** Price multiplier at a shop (regular / street-rep discounts). */
   priceFactor?(pid: string, shopId: string): number;
+  /** The player's NPC-memory view, for branch conditions (MISSIONS.md §1). */
+  condView?(pid: string): MemoryView | null;
 }
 
 type Result = { ok: boolean; msg?: string };
@@ -216,6 +218,12 @@ export class Life {
       case 'pay_joint':
         s.flags.pay_joint = !!a.on;
         return { ok: true, msg: a.on ? 'Purchases now come from the joint account first.' : 'Purchases now come from your own money.' };
+      case 'text_reply': return this.textReply(s, a.thread, a.reply);
+      case 'text_read': {
+        const th = s.threads[a.thread];
+        if (th) th.unread = 0;
+        return OK;
+      }
       case 'fare': {
         // Uber/auto fares are computed client-side from the route; cap them so a bug can't drain an account.
         const amt = Math.min(2000, Math.max(0, Math.round(a.amount)));
@@ -241,16 +249,19 @@ export class Life {
   private buy(s: PlayerSave, shopId: string, itemId: string, qty: number): Result {
     const item = ITEMS[itemId];
     const shop = shopId === 'uts' ? { id: 'uts', kind: 'uts', name: 'UTS app' } as const : this.places.shops.get(shopId);
-    if (!item || item.price <= 0) return fail('Not for sale');
-    const stock = shop ? SHOP_STOCK[shop.kind] : undefined;
-    if (!stock?.includes(itemId)) return fail('This shop doesn\'t sell that');
+    if (!item || !shop) return fail('Not for sale');
+    // Menus and prices come from the shared table (restaurants: cuisine × neighbourhood tier, PHASE5 5A).
+    const menu = shopMenu(shop, 'x' in shop ? this.places.hoodAt(shop.x, shop.z) : undefined);
+    const entry = menu.find((e) => e.item === itemId);
+    if (!entry) return fail('This shop doesn\'t sell that');
     if (shop && 'hours' in shop && shop.hours) {
       const h = toGameTime(this.host.gameMinutes()).hour;
       if (h < shop.hours[0] || h >= shop.hours[1]) return fail('Closed right now');
     }
     const refused = this.host.shopRefuses?.(s.id, shopId);
     if (refused) return fail(refused);
-    const total = Math.round(item.price * qty * (this.host.priceFactor?.(s.id, shopId) ?? 1));
+    // Floor, not round: ₹10 × 0.95 would round straight back to ₹10 and cheap food would never be discounted.
+    const total = Math.floor(entry.price * qty * (this.host.priceFactor?.(s.id, shopId) ?? 1));
     if (!this.pay(s, total, `${item.name}${qty > 1 ? ` ×${qty}` : ''} · ${shop?.name ?? 'shop'}`)) return fail('Not enough money');
     this.host.emit?.({ k: 'bought', who: s.id, item: itemId, shop: shopId, price: total });
     if (itemId === 'local_pass') {
@@ -292,7 +303,8 @@ export class Life {
   }
 
   private sleep(s: PlayerSave, on: boolean): Result {
-    if (on && !s.flags.has_home) return fail('You need a bed first.');
+    // Prisoners sleep in the barrack whether or not they have a home outside.
+    if (on && !s.flags.has_home && !s.crime.jail) return fail('You need a bed first.');
     s.sleeping = on;
     if (on) this.questEvent(s.id, 'sleep', '');
     return OK;
@@ -457,7 +469,10 @@ export class Life {
   private requirementsMet(q: QuestDef, s: PlayerSave) {
     const r = q.requires;
     if (!r) return true;
-    if (r.quests && !r.quests.every((id) => s.quests[id]?.done)) return false;
+    // A skipped branch counts as not done.
+    if (r.quests && !r.quests.every((id) => s.quests[id]?.done && !s.quests[id]?.skipped)) return false;
+    if (r.any && !r.any.some((id) => s.quests[id]?.done && !s.quests[id]?.skipped)) return false;
+    if (r.notFlag && s.flags[r.notFlag]) return false;
     const t = toGameTime(this.host.gameMinutes());
     if (r.day && t.day < r.day) return false;
     if (r.hour && (t.hour < r.hour[0] || t.hour >= r.hour[1])) return false;
@@ -471,9 +486,13 @@ export class Life {
     for (const q of QUESTS) {
       if (s.quests[q.id] || !this.questMatches(q, pid) || !this.requirementsMet(q, s) || !this.storyOpen(q, pid)) continue;
       s.quests[q.id] = { step: 0, startedAt: this.host.gameMinutes() };
+      this.stepStarted(pid, q);
       if (q.who === 'both') {
         const other = this.host.players[this.host.partnerOf(pid)];
-        if (other && !other.quests[q.id]) other.quests[q.id] = { step: 0, startedAt: this.host.gameMinutes() };
+        if (other && !other.quests[q.id]) {
+          other.quests[q.id] = { step: 0, startedAt: this.host.gameMinutes() };
+          this.stepStarted(other.id, q);
+        }
         this.host.dirty(other.id);
       }
       this.host.notify(pid, `New ${q.side ? 'side quest' : 'chapter'}: ${q.title}`, 'quest');
@@ -486,53 +505,209 @@ export class Life {
     const s = this.host.players[pid];
     const out: { q: QuestDef; step: StepDef; prog: (typeof s.quests)[string] }[] = [];
     for (const [id, prog] of Object.entries(s.quests)) {
-      if (prog.done) continue;
+      if (prog.done || prog.roleDone) continue;
       const q = QUEST_BY_ID[id];
       if (!q) continue;
-      const step = q.steps[prog.step];
+      const step = this.stepOf(pid, q, prog.step);
       if (step) out.push({ q, step, prog });
     }
     return out;
+  }
+
+  /** The step a player is on: their role's step in asymmetric co-op quests, the shared list otherwise. */
+  private stepOf(pid: string, q: QuestDef, i: number): StepDef | undefined {
+    return q.roles ? q.roles[pid as 'sarang' | 'anna']?.[i] : q.steps[i];
+  }
+
+  /** A new step began: timers for timed/text/chase steps, and text threads deliver their messages. */
+  private stepStarted(pid: string, q: QuestDef) {
+    const s = this.host.players[pid];
+    const prog = s?.quests[q.id];
+    if (!prog) return;
+    prog.stepAt = Date.now();
+    prog.stepGm = Math.round(this.host.gameMinutes());
+    const step = this.stepOf(pid, q, prog.step);
+    const inner = step?.k === 'timed' ? step.inner : step;
+    if (inner?.k === 'text') this.deliverText(s, inner.script);
+  }
+
+  /** Quest finished for a player: rewards, then branches (MISSIONS.md §1). */
+  private finishQuest(id: string, q: QuestDef, decider: string) {
+    const s = this.host.players[id];
+    const prog = s.quests[q.id];
+    if (!prog || prog.done) return;
+    prog.done = true;
+    prog.roleDone = undefined;
+    const r = q.reward;
+    if (r?.money) this.earn(s, r.money, q.title, 'bank');
+    if (r?.mood) s.needs.mood = Math.max(0, Math.min(100, s.needs.mood + r.mood));
+    if (r?.flags) Object.assign(s.flags, r.flags);
+    if (r?.skill) s.skills[r.skill[0]] = Math.min(100, (s.skills[r.skill[0]] ?? 0) + r.skill[1]);
+    if (r?.stage) {
+      const sh = this.host.shared();
+      if (stageIndex(r.stage) > stageIndex(sh.stage)) {
+        sh.stage = r.stage;
+        this.host.sharedChanged(['stage']);
+      }
+    }
+    if (q.id === 'p2_room' && s.rentDueDay == null) s.rentDueDay = 10;
+    this.host.notify(id, `Completed: ${q.title}${q.outro ? ` — ${q.outro}` : ''}`, 'quest');
+    if (q.branches?.length) this.branch(id, q, decider);
+    this.host.emit?.({ k: 'story', who: id, quest: q.id, step: q.steps.length });
+    this.host.dirty(id);
+  }
+
+  /**
+   * The first branch whose condition holds (judged on the deciding player, so co-op partners branch the
+   * same way) stays open; every other branch quest is marked skipped and never starts.
+   */
+  private branch(id: string, q: QuestDef, decider: string) {
+    const d = this.host.players[decider] ?? this.host.players[id];
+    const ctx = { view: this.host.condView?.(d.id) ?? null, flags: d.flags, stage: this.host.shared().stage, stageIndex, factions: d.rep?.factions ?? {} };
+    const chosen = q.branches!.find((b) => evalCond(b.when, ctx))?.next;
+    const s = this.host.players[id];
+    for (const b of q.branches!) {
+      if (b.next === chosen || s.quests[b.next]) continue;
+      s.quests[b.next] = { step: 0, done: true, skipped: true, startedAt: this.host.gameMinutes() };
+    }
   }
 
   private advance(pid: string, q: QuestDef) {
     const apply = (id: string) => {
       const s = this.host.players[id];
       const prog = s.quests[q.id];
-      if (!prog || prog.done) return;
+      if (!prog || prog.done || prog.roleDone) return;
       prog.step++;
       prog.count = 0;
-      if (prog.step >= q.steps.length) {
-        prog.done = true;
-        const r = q.reward;
-        if (r?.money) this.earn(s, r.money, q.title, 'bank');
-        if (r?.mood) s.needs.mood = Math.max(0, Math.min(100, s.needs.mood + r.mood));
-        if (r?.flags) Object.assign(s.flags, r.flags);
-        if (r?.skill) s.skills[r.skill[0]] = Math.min(100, (s.skills[r.skill[0]] ?? 0) + r.skill[1]);
-        if (r?.stage) {
-          const sh = this.host.shared();
-          if (stageIndex(r.stage) > stageIndex(sh.stage)) {
-            sh.stage = r.stage;
-            this.host.sharedChanged(['stage']);
-          }
-        }
-        if (q.id === 'p2_room' && s.rentDueDay == null) s.rentDueDay = 10;
-        this.host.notify(id, `Completed: ${q.title}${q.outro ? ` — ${q.outro}` : ''}`, 'quest');
+      const len = q.roles ? (q.roles[id as 'sarang' | 'anna']?.length ?? 0) : q.steps.length;
+      if (prog.step < len) {
+        this.stepStarted(id, q);
+        // Role steps report -1 so systems that react to completed quests (step >= steps.length) ignore them.
+        this.host.emit?.({ k: 'story', who: id, quest: q.id, step: q.roles ? -1 : prog.step });
+        this.host.dirty(id);
+        return;
       }
-      this.host.emit?.({ k: 'story', who: id, quest: q.id, step: prog.step });
-      this.host.dirty(id);
+      if (q.roles) {
+        // Asymmetric co-op: this role is done; the quest completes when the partner's is too.
+        prog.roleDone = true;
+        const otherId = this.host.partnerOf(id);
+        const other = this.host.players[otherId]?.quests[q.id];
+        if (other?.roleDone) {
+          this.finishQuest(id, q, id);
+          this.finishQuest(otherId, q, id);
+        } else this.host.notify(id, 'Your part is done. Waiting for your partner to finish theirs.', 'quest');
+        this.host.dirty(id);
+        this.host.dirty(otherId);
+        return;
+      }
+      this.finishQuest(id, q, pid);
     };
     apply(pid);
-    if (q.who === 'both') apply(this.host.partnerOf(pid));
+    if (q.who === 'both' && !q.roles) apply(this.host.partnerOf(pid));
     // A step completing can satisfy the next one immediately (e.g. already have the money).
     this.refreshQuests(pid);
     if (q.who === 'both') this.refreshQuests(this.host.partnerOf(pid));
   }
 
+  // ------------------------------------------------------------------ MISSIONS.md step helpers
+  /** Both players must have picked the same value for `key`; otherwise both argue and choose again. */
+  private resolveAgree(pid: string, q: QuestDef, step: Extract<StepDef, { k: 'agree' }>) {
+    const otherId = this.host.partnerOf(pid);
+    const a = this.host.players[pid], b = this.host.players[otherId];
+    const va = a.flags[step.key], vb = b?.flags[step.key];
+    if (va === undefined) return;
+    if (vb === undefined) {
+      this.host.notify(pid, 'Waiting for your partner to decide.', 'quest');
+      return;
+    }
+    if (va === vb) {
+      this.advance(pid, q);
+      return;
+    }
+    for (const s of [a, b]) {
+      delete s.flags[step.key];
+      s.flags[`${step.key}_argued`] = Number(s.flags[`${step.key}_argued`] ?? 0) + 1;
+      this.host.notify(s.id, "You don't agree. Talk it through and decide again.", 'warn');
+      this.host.dirty(s.id);
+    }
+  }
+
+  /** Who has watched each co-op scene (both must, MISSIONS.md §4). Not persisted: a restart replays it. */
+  private sceneSeen = new Map<string, Set<string>>();
+
+  private sceneWatched(pid: string, q: QuestDef, sceneId: string) {
+    if (q.who !== 'both' || q.roles) return true;
+    const key = `${q.id}:${sceneId}`;
+    const seen = this.sceneSeen.get(key) ?? new Set<string>();
+    seen.add(pid);
+    this.sceneSeen.set(key, seen);
+    if (seen.size < 2) {
+      this.host.notify(pid, 'Waiting for your partner to see it too.', 'quest');
+      return false;
+    }
+    this.sceneSeen.delete(key);
+    return true;
+  }
+
+  /**
+   * Chase and follow/escort play out on the client (the NPC is client-side), so the server checks what
+   * it can (E9): enough time has passed and the player is where the step says. Failure restarts the step.
+   */
+  private checkPursuit(pid: string, step: Extract<StepDef, { k: 'chase' | 'follow' | 'escort' }>, prog: { stepAt?: number }, ok: boolean) {
+    const s = this.host.players[pid];
+    if (!ok) {
+      prog.stepAt = Date.now();
+      this.host.notify(pid, step.k === 'chase' ? 'They got away. Try again.' : 'You lost them. Try again.', 'warn');
+      this.host.dirty(pid);
+      return false;
+    }
+    const elapsed = (Date.now() - (prog.stepAt ?? Date.now())) / 1000;
+    const near = (id: string, r: number) => {
+      const p = this.places.get(id);
+      return !!p && Math.hypot(s.position[0] - p.x, s.position[2] - p.z) <= r;
+    };
+    if (step.k === 'chase') return elapsed >= 4 && near(step.place, 400);
+    const a = this.places.get(step.from), b = this.places.get(step.place);
+    const minSecs = a && b ? (Math.hypot(a.x - b.x, a.z - b.z) / 3) * 0.6 : 5;
+    return elapsed >= minSecs && near(step.place, 30);
+  }
+
+  /** Puts a text script's messages into the player's phone thread, with its replies on offer. */
+  private deliverText(s: PlayerSave, scriptId: string) {
+    const sc = TEXTS[scriptId];
+    if (!sc) return;
+    const th = (s.threads[sc.from] ??= { name: sc.name, msgs: [], unread: 0 });
+    th.name = sc.name;
+    const gm = Math.round(this.host.gameMinutes());
+    for (const t of sc.lines) th.msgs.push({ me: false, t, gm });
+    if (th.msgs.length > 60) th.msgs.splice(0, th.msgs.length - 60);
+    th.pending = sc.id;
+    th.unread += sc.lines.length;
+    this.host.notify(s.id, `💬 ${sc.name}: ${sc.lines[0]}`, 'quest');
+    this.host.dirty(s.id);
+  }
+
+  /** A reply picked from the offered ones: only that reply's declared flags are set (E9). */
+  private textReply(s: PlayerSave, thread: string, reply: number): Result {
+    const th = s.threads[thread];
+    const sc = th?.pending ? TEXTS[th.pending] : undefined;
+    const r = sc?.replies[Math.floor(reply)];
+    if (!th || !sc || !r) return fail('Nothing to reply to.');
+    th.msgs.push({ me: true, t: r.t, gm: Math.round(this.host.gameMinutes()) });
+    th.pending = undefined;
+    th.unread = 0;
+    for (const [k, v] of Object.entries(r.set ?? {})) s.flags[k] = v;
+    this.questEvent(s.id, 'text', sc.id);
+    return OK;
+  }
+
   /** Something happened (bought/ate/cooked/worked/talked...). Advance any step waiting for it. */
   questEvent(pid: string, kind: string, value: string) {
-    for (const { q, step, prog } of this.active(pid)) {
+    for (const { q, step: outer, prog } of this.active(pid)) {
       if (!this.storyOpen(q, pid)) continue;
+      // A timed step completes through its inner step (if still within the time limit).
+      const step = outer.k === 'timed' ? outer.inner : outer;
+      if (outer.k === 'timed' && Date.now() - (prog.stepAt ?? 0) > outer.seconds * 1000) continue;
       let hit = false;
       switch (step.k) {
         case 'buy': hit = kind === 'buy' && step.item === value; break;
@@ -554,6 +729,19 @@ export class Life {
         case 'call': hit = kind === 'talk' && step.dialogue === value; break;
         case 'bail_paid': hit = kind === 'bail_paid' && (!step.who || step.who === value); break;
         case 'visit': hit = kind === 'visit'; break;
+        case 'choose': hit = kind === 'talk' && step.dialogue === value; break;
+        case 'agree':
+          if (kind === 'talk' && step.dialogue === value) this.resolveAgree(pid, q, step);
+          break;
+        case 'text': hit = kind === 'text' && step.script === value; break;
+        case 'scene':
+          if (kind === 'scene' && step.id === value) hit = this.sceneWatched(pid, q, step.id);
+          break;
+        case 'chase':
+        case 'follow':
+        case 'escort':
+          if (kind === (step.k === 'escort' ? 'follow' : step.k)) hit = this.checkPursuit(pid, step, prog, value === 'ok');
+          break;
       }
       if (hit) this.advance(pid, q);
     }
@@ -561,8 +749,17 @@ export class Life {
 
   private story(s: PlayerSave, ev: StoryEvent): Result {
     if (ev.k === 'talk') {
-      // Choices set flags; a negative amount is something the player paid during the conversation.
+      // The client reports what its choices produced; keep only what this dialogue can actually grant
+      // (a modified client can't claim money, flags or NPC trust a conversation doesn't offer).
+      const fx = dialogueEffects(ev.dialogue);
       const money = Math.round(ev.money ?? 0);
+      if (!fx.money.has(money)) return fail('That conversation does not involve that money.');
+      ev = {
+        ...ev,
+        choices: Object.fromEntries(Object.entries(ev.choices ?? {}).filter(([k, v]) => fx.flags.get(k)?.has(v))),
+        mem: (ev.mem ?? []).filter((m) => fx.mem.has(JSON.stringify(m))).slice(0, 8),
+      };
+      // Choices set flags; a negative amount is something the player paid during the conversation.
       if (money < 0 && !this.pay(s, -money, `Paid · ${NPC_BY_ID[ev.npc]?.name ?? ev.npc}`)) return fail('Not enough money');
       if (money < 0) this.host.emit?.({ k: 'paid', who: s.id, to: ev.npc, amount: -money });
       if (money > 0) this.earn(s, Math.min(money, 5000), NPC_BY_ID[ev.npc]?.name ?? 'Gift', 'cash');
@@ -580,6 +777,8 @@ export class Life {
       this.questEvent(s.id, 'talk', ev.dialogue);
     } else if (ev.k === 'app') this.questEvent(s.id, 'app', ev.app);
     else if (ev.k === 'goto') this.questEvent(s.id, 'goto', ev.place);
+    else if (ev.k === 'scene') this.questEvent(s.id, 'scene', String(ev.id));
+    else if (ev.k === 'chase' || ev.k === 'follow') this.questEvent(s.id, ev.k, ev.ok ? 'ok' : 'fail');
     else if (ev.k === 'ride_train') {
       s.stats.train_rides = (s.stats.train_rides ?? 0) + 1;
       this.questEvent(s.id, 'ride_train', ev.to);
@@ -591,11 +790,42 @@ export class Life {
   private checkAuto(pid: string) {
     const s = this.host.players[pid];
     const t = toGameTime(this.host.gameMinutes());
-    for (const { q, step } of this.active(pid)) {
+    for (const { q, step: outer, prog } of this.active(pid)) {
       if (!this.storyOpen(q, pid)) continue;
+      // Timed steps: too slow restarts the clock (any step that can fail is retryable, MISSIONS.md).
+      if (outer.k === 'timed' && Date.now() - (prog.stepAt ?? Date.now()) > outer.seconds * 1000) {
+        prog.stepAt = Date.now();
+        this.host.notify(pid, 'Too slow! Try again.', 'warn');
+        this.host.dirty(pid);
+        continue;
+      }
+      const step = outer.k === 'timed' ? outer.inner : outer;
       let hit = false;
       switch (step.k) {
         case 'money': hit = s.money + s.bank >= step.amount; break;
+        case 'stage': hit = stageIndex(this.host.shared().stage) >= stageIndex(step.stage); break;
+        case 'rep': hit = (s.rep?.factions[step.faction] ?? 0) >= step.min; break;
+        case 'own':
+          hit = step.what === 'vehicle' ? s.vehicles.length > 0 : !!s.flags[step.what === 'flat' ? 'own_flat' : 'own_business'];
+          break;
+        case 'deliver': {
+          const place = this.places.get(step.place);
+          if (place && Math.hypot(s.position[0] - place.x, s.position[2] - place.z) <= (step.radius ?? 8) && this.take(s, step.item, 1)) hit = true;
+          break;
+        }
+        case 'text': {
+          const sc = TEXTS[step.script];
+          if (sc?.timeout && this.host.gameMinutes() - (prog.stepGm ?? this.host.gameMinutes()) >= sc.timeout) {
+            if (sc.timeoutFlag) s.flags[sc.timeoutFlag] = true;
+            const th = s.threads[sc.from];
+            if (th) {
+              th.pending = undefined;
+              th.msgs.push({ me: true, t: '(no reply)', gm: Math.round(this.host.gameMinutes()) });
+            }
+            hit = true;
+          }
+          break;
+        }
         case 'flag': hit = !!s.flags[step.flag]; break;
         case 'in_jail': hit = !!s.crime.jail; break;
         case 'take_job': hit = !!s.job.id && (!step.job || s.job.id === step.job); break;
@@ -641,7 +871,8 @@ export class Life {
       if (bill > 0) this.pay(s, bill, 'Hospital bill');
       s.needs = { hunger: 60, energy: 70, hygiene: 50, mood: 25, health: 60 };
       s.sleeping = false;
-      if (hosp) this.host.teleport(pid, [hosp.x, 1, hosp.z]);
+      // Collapsing in jail means the jail clinic, not a walk out to hospital.
+      if (hosp && !s.crime.jail) this.host.teleport(pid, [hosp.x, 1, hosp.z]);
       this.host.notify(pid, `You collapsed and woke up in hospital. Bill: ₹${bill}. Eat and sleep properly!`, 'warn');
     }
     this.checkAuto(pid);

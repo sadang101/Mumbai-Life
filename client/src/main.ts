@@ -1,10 +1,13 @@
 import './ui/styles.css';
-import { ACCOUNTS } from '@ml/shared';
+import { ACCOUNTS, registerDevQuests } from '@ml/shared';
 import { Game } from './game/Game.ts';
 import { isTouchDevice } from './engine/Input.ts';
 import { QUALITY, autoQuality, type Quality } from './game/quality.ts';
 import { Connection } from './net/Connection.ts';
 import type { Manifest, Overview } from './world/mapTypes.ts';
+
+// Dev-only test quests (MISSIONS.md features); the server registers the same set when not in production.
+if (import.meta.env.DEV) registerDevQuests();
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;

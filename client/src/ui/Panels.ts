@@ -1,4 +1,4 @@
-import { ITEMS, RECIPES, SHOP_STOCK, type ItemDef } from '@ml/shared';
+import { ITEMS, PAY_LATER_MAX, RECIPES, REGULAR_DISCOUNT, hoodOf, shopMenu, type ItemDef } from '@ml/shared';
 import type { PlayerState } from '../game/PlayerState.ts';
 
 const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -50,31 +50,66 @@ function itemRow(item: ItemDef, right: HTMLElement, sub?: string) {
   return row;
 }
 
-export function openShop(ui: HTMLElement, state: PlayerState, shop: { id: string; kind: string; name: string }) {
-  const stock = SHOP_STOCK[shop.kind] ?? [];
+export function openShop(ui: HTMLElement, state: PlayerState, shop: { id: string; kind: string; name: string; x?: number; z?: number; cu?: string }) {
+  // Menus and prices from the shared table the server charges from (PHASE5 5A).
+  const menu = shopMenu(shop, shop.x != null ? hoodOf(shop.x, shop.z!) : undefined);
+  const stock = menu.map((e) => e.item);
   const m = new Modal(ui, shop.name, kindLabel(shop.kind));
   const wallet = document.createElement('div');
   wallet.className = 'wallet';
+  // The city remembers you (NPC_MEMORY.md): regulars get a greeting, 5% off and a small tab.
+  const greet = document.createElement('div');
+  greet.className = 'regular-note';
+  const rows: { btn: HTMLButtonElement; later: HTMLButtonElement; price: number }[] = [];
   const render = () => {
     wallet.textContent = `Cash ${rupees(state.save.money)} · Bank ${rupees(state.save.bank)} (UPI)`;
+    const v = state.memoryView;
+    const regular = !!v?.regular.includes(shop.id);
+    const banned = !!v?.banned.includes(shop.id);
+    const owes = v?.owes[shop.id] ?? 0;
+    greet.style.display = regular || banned || owes ? '' : 'none';
+    greet.textContent = banned
+      ? '“Settle your tab first. Then we talk.”'
+      : `${owes ? `On your tab: ${rupees(owes)}. ` : ''}${regular ? '“Arre, you again! Regular price for a regular: 5% off.”' : ''}`;
+    greet.classList.toggle('bad', banned);
+    for (const r of rows) {
+      const price = regular ? Math.floor(r.price * (1 - REGULAR_DISCOUNT)) : r.price;
+      r.btn.textContent = rupees(price);
+      r.btn.disabled = banned;
+      r.later.style.display = regular && !banned && r.price <= PAY_LATER_MAX && owes + r.price <= PAY_LATER_MAX ? '' : 'none';
+    }
+    settle.style.display = owes > 0 ? '' : 'none';
+    settle.textContent = `Settle tab (${rupees(owes)})`;
   };
-  render();
-  const off = state.onChange(render);
-  m.onClose = () => off();
-  m.body.appendChild(wallet);
+  const settle = document.createElement('button');
+  settle.className = 'ghost';
+  settle.onclick = () => state.act({ k: 'settle_debt', shop: shop.id });
+  m.body.append(wallet, greet);
   for (const id of stock) {
     const item = ITEMS[id];
     if (!item) continue;
     const btn = document.createElement('button');
     btn.className = 'buy';
-    btn.textContent = rupees(item.price);
     btn.onclick = async () => {
       btn.disabled = true;
       await state.act({ k: 'buy', shop: shop.id, item: id, qty: 1 });
       btn.disabled = false;
     };
-    m.body.appendChild(itemRow(item, btn));
+    const later = document.createElement('button');
+    later.className = 'ghost';
+    later.textContent = 'Pay later';
+    later.title = 'Put it on your tab (pay within 3 days)';
+    later.onclick = () => state.act({ k: 'pay_later', shop: shop.id, item: id });
+    const right = document.createElement('span');
+    right.className = 'right';
+    right.append(later, btn);
+    rows.push({ btn, later, price: menu.find((e) => e.item === id)?.price ?? item.price });
+    m.body.appendChild(itemRow(item, right));
   }
+  m.body.appendChild(settle);
+  render();
+  const off = state.onChange(render);
+  m.onClose = () => off();
   const tip = document.createElement('p');
   tip.className = 'tip';
   tip.textContent = 'Bought food goes to your bag. Press I to eat or drink.';

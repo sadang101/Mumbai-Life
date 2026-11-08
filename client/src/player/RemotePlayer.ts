@@ -18,6 +18,8 @@ export class RemotePlayer {
   private samples: Sample[] = [];
   private tag: THREE.Sprite;
   private speed = 0;
+  private prev = new THREE.Vector3();
+  private seat = new THREE.Vector3();
   /** Vehicle shown under the partner while they drive or ride ("v:kind:colorhex[:p]"). */
   private vehicle: { key: string; group: THREE.Group; model: VehicleModel; passenger: boolean } | null = null;
 
@@ -54,20 +56,24 @@ export class RemotePlayer {
       this.setVehicle(null);
       this.character.setAction((s.x as ActionName | undefined) ?? null);
     }
-    const sample = { t: performance.now(), p: new THREE.Vector3(...s.p), r: s.r, a: s.a };
+    // Reuse the oldest sample object once the buffer is full (no per-snapshot allocation).
+    const sample = this.samples.length >= 30 ? this.samples.shift()! : { t: 0, p: new THREE.Vector3(), r: 0, a: 'idle' as PlayerSnap['a'] };
+    sample.t = performance.now();
+    sample.p.set(s.p[0], s.p[1], s.p[2]);
+    sample.r = s.r;
+    sample.a = s.a;
     if (!this.samples.length) {
       this.position.copy(sample.p);
       this.yaw = s.r;
     }
     this.samples.push(sample);
-    if (this.samples.length > 30) this.samples.shift();
   }
 
   update(dt: number) {
     const renderT = performance.now() - NET_INTERP_DELAY_MS;
     const s = this.samples;
     if (!s.length) return;
-    const prev = this.position.clone();
+    const prev = this.prev.copy(this.position);
     let i = s.length - 1;
     while (i > 0 && s[i - 1].t > renderT) i--;
     if (i === 0 || s[i].t <= renderT) {
@@ -91,7 +97,7 @@ export class RemotePlayer {
     this.character.root.rotation.y = this.yaw;
     if (this.vehicle) {
       // The snapshot position is the seat; put the vehicle under it
-      const seat = this.vehicle.model.seats[this.vehicle.passenger ? 1 : 0].clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+      const seat = this.seat.copy(this.vehicle.model.seats[this.vehicle.passenger ? 1 : 0]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
       this.vehicle.group.position.copy(this.position).sub(seat);
       this.vehicle.group.rotation.y = this.yaw;
     }

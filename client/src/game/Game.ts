@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { N8AOPass } from 'n8ao';
 import { createGradePass } from '../world/grade.ts';
 import { FixedStep } from '../engine/FixedStep.ts';
+import { CityEvents } from './CityEvents.ts';
 import { Profiler } from '../engine/Profiler.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -38,6 +39,7 @@ import { StoryDirector } from './StoryDirector.ts';
 import { Transport } from './Transport.ts';
 import { registerTransportApps } from '../ui/transportApps.ts';
 import { ClientSystems } from './Systems.ts';
+import { setMenuStations } from '@ml/shared';
 import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { Traffic } from '../world/Traffic.ts';
 import { Crowd } from '../world/Crowd.ts';
@@ -93,6 +95,8 @@ export class Game {
   private crowd!: Crowd;
   /** Market, NPC memory, crime, police and jail (client side). */
   private systems!: ClientSystems;
+  private lookAtPartner = new THREE.Vector3();
+  private lookAtMe = new THREE.Vector3();
   private objMarker!: THREE.Group;
   private focusTarget: THREE.Vector3 | null = null;
   private traveling = false;
@@ -103,6 +107,7 @@ export class Game {
   private calls!: CallManager;
   /** Fixed-timestep accumulator and the F3 frame profiler (PRINCIPLES.md A1, B1). */
   private fixed = new FixedStep();
+  private cityEvents!: CityEvents;
   private prof: Profiler;
   private miniAcc = 1;
   private miniMarkers: { me: MarkerInfo; list: MarkerInfo[] } | null = null;
@@ -163,6 +168,8 @@ export class Game {
       fetch('/map/landmarks.json').then((r) => r.json() as Promise<{ k: string; n?: string; x: number; z: number }[]>),
     ]);
     this.roads = roads;
+    // Restaurant price tiers follow the neighbourhood (nearest station).
+    setMenuStations(this.manifest.stations.filter((s) => s.k === 'rail'));
     this.landmarks = landmarks;
     this.trains = new Trains(rail, this.quality.shadowMapSize > 0);
     this.scene.add(this.trains.group);
@@ -305,6 +312,15 @@ export class Game {
       },
       this.lib, this.state, this.places, this.inter, this.dialogue,
     );
+    // Street encounters (server-run, MISSIONS.md §5).
+    this.cityEvents = new CityEvents({
+      scene: this.scene, lib: this.lib, conn: this.conn, state: this.state, inter: this.inter,
+      player: () => this.player.position,
+      groundAt: (x, z, y) => this.groundAt(x, z, y),
+      focusCamera: (t) => (this.focusTarget = t),
+      runDialogue: (d) => this.story.runDialogue(d, null, false),
+      busy: () => this.story.busyTalking || this.dialogue.open || Modal.isOpen || this.transport.mode !== 'walk',
+    });
 
     this.transport = new Transport({
       scene: this.scene, physics: this.physics, player: this.player, rig: this.rig, input: this.input, state: this.state,
@@ -322,6 +338,10 @@ export class Game {
       notify: (t, k) => this.life.notify(t, k ?? 'info'), toast: (t, ms) => this.hud.toast(t, ms), player: () => this.player.position,
       scene: this.scene, input: this.input, inter: this.inter, localPlayer: () => this.player, remote: () => this.remotes.get(this.partnerId),
       transportMode: () => this.transport.mode, inside: (p) => this.interior.contains(p),
+      physics: this.physics, lib: this.lib, crowd: () => this.crowd, groundAt: (x, z, y) => this.groundAt(x, z, y),
+      place: (id) => this.places.pos(id, this.me.id), touch: this.input.touch,
+      roads: () => this.roads, lockInput: (on) => { this.dialogueLock = on; this.refreshInput(); },
+      playDialogue: (id) => this.story.playPartnerDialogue(id), objectiveTo: (fn) => (this.story.objectiveHook = fn),
     });
     this.traffic.obstacles = () => {
       const out = [this.player.position];
@@ -941,13 +961,16 @@ export class Game {
       }
       // Look at the partner when they're close and in front of us.
       const partner = this.remotes.get(this.partnerId);
-      this.player.character.lookTarget = partner && partner.position.distanceTo(this.player.position) < 6 ? partner.position.clone().setY(partner.position.y + partner.character.height * 0.92) : null;
-      if (partner) partner.character.lookTarget = partner.position.distanceTo(this.player.position) < 6 ? this.player.position.clone().setY(this.player.position.y + this.player.character.height * 0.92) : null;
+      // Reused targets: no per-frame allocation (PRINCIPLES A3).
+      this.player.character.lookTarget = partner && partner.position.distanceTo(this.player.position) < 6 ? this.lookAtPartner.copy(partner.position).setY(partner.position.y + partner.character.height * 0.92) : null;
+      if (partner) partner.character.lookTarget = partner.position.distanceTo(this.player.position) < 6 ? this.lookAtMe.copy(this.player.position).setY(this.player.position.y + this.player.character.height * 0.92) : null;
     } else this.activity = led ? this.systems.activity() : this.transport.activity();
     // Vehicles, trains and couple links place the player themselves; physics still steps at the fixed rate.
     if (!stepped) this.prof.steps = this.fixed.advance(dt, (h) => this.physics.step(h));
     for (const r of this.remotes.values()) r.update(dt);
-    if (this.showcase) this.updateShowcaseCamera(dt);
+    if (this.systems.cameraOverride(this.camera)) {
+      // A scripted scene owns the camera (MISSIONS.md §4).
+    } else if (this.showcase) this.updateShowcaseCamera(dt);
     else if (this.focusTarget) this.updateFocusCamera(dt);
     else if (!carried) this.rig.update(dt, this.player.renderPosition, this.player.character.height * 0.93, this.player.collider);
 
@@ -983,6 +1006,7 @@ export class Game {
 
     // Story, interactions, objective
     this.story.update(dt);
+    this.cityEvents.update(dt);
     this.systems.update(dt);
     this.inter.update(this.player.position);
     const busy = this.dialogue.open || Modal.isOpen || this.phone.open || s.sleeping || this.traveling || (this.transport.mode !== 'walk' && !this.inter.current?.id.startsWith('pump_'));

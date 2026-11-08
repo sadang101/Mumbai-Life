@@ -10,6 +10,9 @@ export class Places {
   places: Record<string, Place> = {};
   shops = new Map<string, ShopPlace>();
   spawn: [number, number, number] = [0, 1, 0];
+  stations: { n: string; x: number; z: number }[] = [];
+  /** Pavement spots outside every OSM police station (arrests take you to the nearest). */
+  policeStations: { id: string; name: string; x: number; z: number }[] = [];
 
   constructor() {
     const mapDir = path.resolve(config.clientDist, '..', 'public', 'map');
@@ -19,8 +22,10 @@ export class Places {
       const data = JSON.parse(fs.readFileSync(path.join(dir, 'places.json'), 'utf8'));
       this.places = data.places;
       for (const s of data.shops) this.shops.set(s.id, s);
+      this.policeStations = data.policeStations ?? [];
       const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
       this.spawn = manifest.spawn;
+      this.stations = (manifest.stations ?? []).filter((s: { k: string }) => s.k === 'rail');
     } catch (e) {
       console.warn('[places] could not load map places; run npm run map:build', (e as Error).message);
     }
@@ -28,5 +33,24 @@ export class Places {
 
   get(id: string): Place | undefined {
     return this.places[id];
+  }
+
+  nearestPoliceStation(x: number, z: number) {
+    let best = this.policeStations[0], bd = Infinity;
+    for (const s of this.policeStations) {
+      const d = (s.x - x) ** 2 + (s.z - z) ** 2;
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best ?? (this.places.police_station ? { id: 'police_station', name: 'Police station', ...this.places.police_station } : undefined);
+  }
+
+  /** Neighbourhood = nearest suburban rail station (NPC_MEMORY.md reputation is per neighbourhood). */
+  hoodAt(x: number, z: number) {
+    let best = '', bd = Infinity;
+    for (const s of this.stations) {
+      const d = (s.x - x) ** 2 + (s.z - z) ** 2;
+      if (d < bd) { bd = d; best = s.n; }
+    }
+    return best || undefined;
   }
 }

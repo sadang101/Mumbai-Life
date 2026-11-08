@@ -93,6 +93,7 @@ export class World {
         emit: (e) => this.bus.emit(e),
         shopRefuses: (pid, shop) => this.systems?.shopRefuses(pid, shop) ?? null,
         priceFactor: (pid, shop) => this.systems?.priceFactor(pid, shop) ?? 1,
+        condView: (pid) => this.systems?.memory.view(pid) ?? null,
       },
       this.places,
     );

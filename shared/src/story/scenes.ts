@@ -1,0 +1,44 @@
+/**
+ * Cutscenes for `scene` quest steps (MISSIONS.md §4). v1: an ordered list of shots, each with a camera
+ * move, a look target, a duration, actor placements and an optional caption line. Positions are metres
+ * relative to the scene's place (x east, z south, y up).
+ */
+
+export interface SceneActor {
+  /** Stays the same actor across shots (moved if placed again). */
+  id: string;
+  /** Avatar id from client/public/models/manifest.json. */
+  avatar: string;
+  at: [number, number];
+  yaw?: number;
+  /** Animation (ActionName) or 'walk' / 'run' to move to the next shot's spot. */
+  anim?: string;
+}
+
+export interface SceneShot {
+  /** Seconds. */
+  dur: number;
+  cam: { from: [number, number, number]; to?: [number, number, number] };
+  look: [number, number, number];
+  actors?: SceneActor[];
+  /** Caption at the bottom (speaker name and line). */
+  line?: { name: string; t: string };
+}
+
+export interface SceneDef {
+  id: string;
+  /** Place id the scene happens at. */
+  place: string;
+  /** Start when the player (and, for co-op quests, the partner) is this close to the place. */
+  radius?: number;
+  shots: SceneShot[];
+}
+
+const list: SceneDef[] = [];
+
+export const SCENES: Record<string, SceneDef> = Object.fromEntries(list.map((s) => [s.id, s]));
+
+/** Adds scenes (story or dev). */
+export function registerScenes(defs: SceneDef[]) {
+  for (const d of defs) SCENES[d.id] = d;
+}

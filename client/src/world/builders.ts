@@ -396,8 +396,8 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   // ---------------- roads, pavements, street lights and roadside trees
   const major = new GeoBuilder(), minor = new GeoBuilder(), plain = new GeoBuilder(), foot = new GeoBuilder();
   const walks = new GeoBuilder(), bridges = new GeoBuilder();
-  // Raised footpaths with kerbs (SPRINT_STREETS §1): tops, painted kerbs (main roads), plain kerbs.
-  const fpTop = new GeoBuilder(), fpPaint = new GeoBuilder(), fpPlain = new GeoBuilder();
+  // Raised footpaths with kerbs (SPRINT_STREETS §1): tops, and one kerb mesh (atlas: painted / plain).
+  const fpTop = new GeoBuilder(), fpKerb = new GeoBuilder();
   const footFree = (x: number, z: number) => !bIndex.inside(x, z, 0.4) && !anyRoad.near(x, z, 0.15);
   let roadNo = 0;
   const lamps: THREE.Matrix4[] = [], glows: THREE.Matrix4[] = [];
@@ -415,7 +415,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     if (r.b) { ribbon(bridges, r.p, r.w, 0.04, vLen); continue; }
     // Tiny height steps keep overlapping corners of crossing footpaths from z-fighting.
     if ((isMajor || isMinor) && pavementWidth(r.w) > 0) {
-      buildFootpaths({ top: fpTop, kerbPainted: fpPaint, kerbPlain: fpPlain }, r.p, r.w, isMajor, (roadNo++ % 3) * 0.003, footFree);
+      buildFootpaths({ top: fpTop, kerb: fpKerb }, r.p, r.w, isMajor, (roadNo++ % 3) * 0.003, footFree);
     }
     if (!(isMajor || isMinor) || r.w < 6) continue;
     const walkW = pavementWidth(r.w);
@@ -455,11 +455,9 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   addMesh(walks.build(), mats.props.sidewalk, 1);
   const fm = footpathMaterials(mats.props.sidewalk);
   addMesh(fpTop.build(), fm.top, 1);
-  addMesh(fpPaint.build(), fm.painted, 1);
-  addMesh(fpPlain.build(), fm.plain, 1);
+  addMesh(fpKerb.build(), fm.kerb, 1);
   soup.add(fpTop);
-  soup.add(fpPaint);
-  soup.add(fpPlain);
+  soup.add(fpKerb);
   addMesh(foot.build(), mats.footway, 1);
   addMesh(plain.build(), mats.roadPlain, 2);
   addMesh(minor.build(), mats.roadMinor, 2);

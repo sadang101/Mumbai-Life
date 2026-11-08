@@ -12,24 +12,24 @@ export const NPCS: NpcDef[] = [
     where: [{ place: 'csmt_platform', quest: 'p0_csmt', action: 'waiting' }],
   },
   {
-    id: 'chotu', name: 'Chotu', avatar: 'chotu', title: 'Chai boy',
+    id: 'chotu', name: 'Chotu', avatar: 'chotu', title: 'Chai boy', knows: ['fatima', 'kaka', 'vicky'], baseTrust: 10,
     where: [{ place: 'chotu_spot', hours: [6, 23], action: 'idle2' }],
   },
   {
-    id: 'kaka', name: 'Ramu Kaka', avatar: 'm_shirt', title: 'Caretaker, Shanti Niwas',
+    id: 'kaka', name: 'Ramu Kaka', avatar: 'm_shirt', title: 'Caretaker, Shanti Niwas', knows: ['fatima', 'chotu'], baseTrust: 5,
     where: [
       { place: 'chawl_gate', hours: [6, 22], notFlag: 'kaka_dead', action: 'look_around' },
     ],
   },
   {
-    id: 'fatima', name: 'Fatima Aunty', avatar: 'f_salwar', title: 'Chai & kheema pav stall',
+    id: 'fatima', name: 'Fatima Aunty', avatar: 'f_salwar', title: 'Chai & kheema pav stall', knows: ['kaka', 'chotu'],
     where: [
       { place: 'fatima_stall', hours: [6, 11], action: 'work' },
       { place: 'fatima_stall', hours: [17, 23], action: 'work' },
     ],
   },
   {
-    id: 'vicky', name: 'Vicky Shetty', avatar: 'm_casual3', title: 'Hustler',
+    id: 'vicky', name: 'Vicky Shetty', avatar: 'm_casual3', title: 'Hustler', knows: ['bhau_man', 'chotu'], baseTrust: 15,
     where: [
       { place: 'dadar_platform', hours: [8, 10], notFlag: 'vicky_arrested', action: 'phone_text' },
       { place: 'vicky_hangout', hours: [17, 23], notFlag: 'vicky_arrested', action: 'phone_talk' },
@@ -40,7 +40,7 @@ export const NPCS: NpcDef[] = [
     where: [{ place: 'meera_cafe', hours: [11, 21], quest: 'a1_meera', action: 'phone_text' }, { place: 'office', hours: [10, 19], flag: 'met_meera', action: 'work' }],
   },
   {
-    id: 'bhau_man', name: "Bhau's man", avatar: 'm_worker', title: '',
+    id: 'bhau_man', name: "Bhau's man", avatar: 'm_worker', title: '', knows: ['bhau', 'vicky'], baseTrust: -10,
     where: [{ place: 'fatima_stall_side', hours: [17, 23], quest: 'a1_hafta', action: 'talk_angry' }],
   },
   {

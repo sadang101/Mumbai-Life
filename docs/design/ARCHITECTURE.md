@@ -148,5 +148,7 @@ Every system answers three questions in its spec:
 | [MARKET.md](MARKET.md) | Stocks, news, options | 6 | Sonnet |
 | [CRIME_JAIL.md](CRIME_JAIL.md) | Crimes, wanted level, police, court, jail | 7 | Sonnet |
 | [MISSIONS.md](MISSIONS.md) | Quest engine extensions, branching, co-op asymmetric chapters | 9 | Sonnet |
+| [PHASE5.md](PHASE5.md) | Restaurants, Zappy ordering, the mall, homes, loans, furniture | 5 | Sonnet |
 | [RELATIONSHIP.md](RELATIONSHIP.md) | Bond, trust, stages, dates, proposal, wedding | 8 | Opus spec / Sonnet |
+| [PRINCIPLES.md](PRINCIPLES.md) | Engine, patterns and design-lens rules for both sessions | all | both |
 | ../STORY.md | Story bible | 9 | Opus |

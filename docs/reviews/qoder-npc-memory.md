@@ -1,3 +1,28 @@
+# Review by the lead architect (Opus), 1 Nov 2026
+
+Verdict: **accepted with fixes.** The module follows the architecture (event bus, ModuleHost,
+per-player memory, persistence, cheap tick) and matches NPC_MEMORY.md in most respects. Problems found
+and fixed:
+
+1. **Client-supplied effects were trusted (critical).** The server applied whatever `mem` effects the
+   client reported after a conversation, so a modified client could grant itself +100 trust or faction
+   standing and unlock endings. The same hole existed for dialogue flags and money (pre-existing since
+   Phase 2). **Fixed:** `dialogueEffects(id)` in `shared/src/story/dialogues.ts` lists what a dialogue's
+   choices can grant; `Life.story` rejects money that isn't a possible total and drops flags/mem effects
+   the dialogue doesn't declare.
+2. **`helped` / `insult` were client-callable actions** with no limits, so anyone could farm trust and
+   street rep. **Removed** from `MemoryAction`; those events come from server-run systems only.
+3. **`pay_later` charged the tab but never gave the item**, and didn't check the shop sells it or is
+   open. **Fixed:** same checks as a purchase, item added to the bag, and the 3-day clock starts at the
+   first unpaid item (it used to reset with every new item, so a tab could be extended forever).
+4. **The memory view leaked the partner's history.** A `fact` condition matched facts about either
+   player. **Fixed:** the view only includes facts about the receiving player.
+
+Still open (Qoder's list stands): street-rep discount, `romance_seen`, conditional small-talk pools,
+the crime/jail module, and tests. The CHANGE LOG below is Qoder's original text.
+
+---
+
 QODER CHANGE LOG
 ================
 Date: 2026-11-01

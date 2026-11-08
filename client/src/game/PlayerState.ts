@@ -103,9 +103,10 @@ export class PlayerState {
   activeQuests(): { q: QuestDef; step: StepDef; index: number; count: number }[] {
     const out: { q: QuestDef; step: StepDef; index: number; count: number }[] = [];
     for (const [id, prog] of Object.entries(this.save.quests)) {
-      if (prog.done) continue;
+      if (prog.done || prog.roleDone) continue;
       const q = QUEST_BY_ID[id];
-      const step = q?.steps[prog.step];
+      // Asymmetric co-op quests: this player's own role steps (MISSIONS.md §3).
+      const step = q?.roles ? q.roles[this.save.id as 'sarang' | 'anna']?.[prog.step] : q?.steps[prog.step];
       if (q && step) out.push({ q, step, index: prog.step, count: prog.count ?? 0 });
     }
     return out.sort((a, b) => Number(!!a.q.side) - Number(!!b.q.side) || a.q.act - b.q.act);

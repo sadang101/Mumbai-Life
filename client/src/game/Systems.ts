@@ -9,6 +9,13 @@ import { marketApp } from '../ui/marketApp.ts';
 import { Modal } from '../ui/Panels.ts';
 import type { Phone } from '../ui/Phone.ts';
 import { CoupleLink } from './CoupleLink.ts';
+import { CrimeClient } from './CrimeClient.ts';
+import { Missions } from './Missions.ts';
+import type { RoadNetwork } from '../world/RoadNetwork.ts';
+import type { StepDef } from '@ml/shared';
+import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
+import type { Physics } from '../engine/Physics.ts';
+import type { Crowd } from '../world/Crowd.ts';
 import type { Interactions } from './Interactions.ts';
 import { MarketClient } from './MarketClient.ts';
 import type { PlayerState } from './PlayerState.ts';
@@ -32,6 +39,17 @@ export interface SystemsHost {
   remote(): RemotePlayer | undefined;
   transportMode(): string;
   inside(p: THREE.Vector3): boolean;
+  physics: Physics;
+  lib: AvatarLibrary;
+  crowd(): Crowd | undefined;
+  groundAt(x: number, z: number, fromY?: number): number;
+  place(id: string): THREE.Vector3 | null;
+  touch: boolean;
+  roads(): RoadNetwork | undefined;
+  lockInput(on: boolean): void;
+  playDialogue(id: string): void;
+  /** Lets Missions place map targets for new step kinds on the story director. */
+  objectiveTo(fn: (s: StepDef) => THREE.Vector3 | null): void;
 }
 
 /**
@@ -41,6 +59,8 @@ export interface SystemsHost {
 export class ClientSystems {
   readonly market: MarketClient;
   readonly couple: CoupleLink;
+  readonly crime: CrimeClient;
+  readonly missions: Missions;
 
   constructor(private host: SystemsHost) {
     this.market = new MarketClient(host.conn);
@@ -52,7 +72,24 @@ export class ClientSystems {
       conn: host.conn, me: host.me, partnerName: host.partnerName, scene: host.scene, input: host.input, inter: host.inter,
       player: host.localPlayer, remote: host.remote, transportMode: host.transportMode, inside: host.inside, toast: (t) => host.toast(t),
     });
+    this.crime = new CrimeClient({
+      ui: host.ui, conn: host.conn, state: host.state, me: host.me, partnerId: host.partnerId, partnerName: host.partnerName,
+      scene: host.scene, input: host.input, inter: host.inter, physics: host.physics, lib: host.lib, touch: host.touch,
+      notify: host.notify, toast: host.toast, localPlayer: host.localPlayer, remote: host.remote, crowd: host.crowd,
+      transportMode: host.transportMode, groundAt: host.groundAt, place: host.place,
+    });
+    this.missions = new Missions({
+      ui: host.ui, conn: host.conn, state: host.state, phone: host.phone, scene: host.scene, lib: host.lib, me: host.me, partnerName: host.partnerName,
+      roads: host.roads, player: host.player, remote: host.remote, place: host.place, groundAt: host.groundAt, notify: host.notify,
+      lockInput: host.lockInput, playDialogue: host.playDialogue,
+    });
+    host.objectiveTo((s) => this.missions.objectivePos(s));
     host.conn.send({ t: 'sync' });
+  }
+
+  /** A system that owns the camera this frame (scripted scenes). */
+  cameraOverride(camera: THREE.PerspectiveCamera) {
+    return this.missions.cameraOverride(camera);
   }
 
   /** Headlines about things you own or watch (or the whole market) pop up as notifications. */
@@ -65,7 +102,7 @@ export class ClientSystems {
 
   /** Pose for our character from these systems (couple link, handover), or null. */
   localPose(): PoseName | null {
-    return this.couple.localPose();
+    return this.crime.localPose() ?? this.couple.localPose();
   }
 
   /** Moves our character when a system drives it (being led by the hand, being carried). True = skip normal movement. */
@@ -92,8 +129,10 @@ export class ClientSystems {
   }
 
   /** After physics and remote players have updated. */
-  update(_dt: number) {
+  update(dt: number) {
     this.couple.afterRemotes();
     this.couple.resetRemote();
+    this.crime.update(dt, this.host.conn.gameMinutes());
+    this.missions.update(dt);
   }
 }

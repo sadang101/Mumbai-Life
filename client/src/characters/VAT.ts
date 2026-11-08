@@ -19,6 +19,8 @@ export interface BakedClip {
 export interface BakedAvatar {
   id: string;
   geometry: THREE.BufferGeometry;
+  /** Decimated version for people far away: same vertices (so the same VAT texels), fewer triangles. */
+  lod: THREE.BufferGeometry;
   materials: THREE.Material[];
   clips: BakedClip[];
   height: number;
@@ -153,6 +155,17 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
   for (let i = 0; i < vcount; i++) vid[i] = i;
   geo.setAttribute('vid', new THREE.BufferAttribute(vid, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.2);
+  // Dominant bone per vertex (part index keeps different skeletons apart) for the LOD clustering.
+  const dom = new Int32Array(vcount);
+  parts.forEach((m, k) => {
+    const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      let best = 0, bw = -1;
+      if (si && sw) for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; best = si.getComponent(i, c); } }
+      dom[starts[k] + i] = k * 1000 + best;
+    }
+  });
+  const lod = buildLod(geo, dom, LOD_TRIANGLES);
 
   const uniforms = { uTime: { value: 0 } };
   const clipData = new Float32Array(16);
@@ -195,5 +208,63 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
     return mat;
   });
 
-  return { id, geometry: geo, materials, clips, height: entry.height, uniforms };
+  return { id, geometry: geo, lod, materials, clips, height: entry.height, uniforms };
+}
+
+/** Target triangle count for far crowd people. */
+const LOD_TRIANGLES = 1500;
+
+/**
+ * Vertex-clustering decimation on the rest pose. Vertices that share a grid cell, a material group,
+ * a dominant bone and a rough normal direction collapse onto one representative *existing* vertex,
+ * so the result indexes the same vertex buffer (and the same VAT texels via `vid`): no remap, no
+ * new vertices. Bone and normal keys stop arms welding to the torso and front/back surfaces merging.
+ * The cell size is searched so the result lands just under `target` triangles.
+ */
+function buildLod(geo: THREE.BufferGeometry, dom: Int32Array, target: number): THREE.BufferGeometry {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  const index = geo.index!.array as ArrayLike<number>;
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+  const size = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+  const octant = (i: number) => {
+    const x = nrm.getX(i), y = nrm.getY(i), z = nrm.getZ(i);
+    const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+    return ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5);
+  };
+  const decimate = (cell: number) => {
+    const out: number[] = [];
+    const groups: { start: number; count: number; materialIndex: number }[] = [];
+    for (const g of geo.groups) {
+      const rep = new Map<string, number>();
+      const map = (v: number) => {
+        const key = `${dom[v]}|${octant(v)}|${Math.floor((pos.getX(v) - bb.min.x) / cell)}|${Math.floor((pos.getY(v) - bb.min.y) / cell)}|${Math.floor((pos.getZ(v) - bb.min.z) / cell)}`;
+        let r = rep.get(key);
+        if (r === undefined) rep.set(key, (r = v));
+        return r;
+      };
+      const start = out.length;
+      for (let i = g.start; i < g.start + g.count; i += 3) {
+        const a = map(index[i]), b = map(index[i + 1]), c = map(index[i + 2]);
+        if (a !== b && b !== c && a !== c) out.push(a, b, c);
+      }
+      groups.push({ start, count: out.length - start, materialIndex: g.materialIndex ?? 0 });
+    }
+    return { out, groups };
+  };
+  let lo = size / 600, hi = size / 8;
+  let best = decimate(hi);
+  for (let it = 0; it < 12; it++) {
+    const mid = (lo + hi) / 2;
+    const r = decimate(mid);
+    if (r.out.length / 3 > target) lo = mid;
+    else { hi = mid; best = r; }
+  }
+  const lod = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'vid']) lod.setAttribute(name, geo.attributes[name]);
+  lod.setIndex(best.out);
+  for (const g of best.groups) if (g.count) lod.addGroup(g.start, g.count, g.materialIndex);
+  lod.boundingSphere = geo.boundingSphere!.clone();
+  return lod;
 }

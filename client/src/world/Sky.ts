@@ -36,10 +36,13 @@ export class DayNight {
     if (shadowSize > 0) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
       const cam = this.sun.shadow.camera;
-      cam.left = cam.bottom = -90;
-      cam.right = cam.top = 90;
-      cam.near = 10;
-      cam.far = 600;
+      // Shadows only near the player (PRINCIPLES.md A4): 120 m across on High, 80 m on Medium. Fewer
+      // casters per frame, and the same map resolution covers less ground, so edges are sharper too.
+      const half = shadowSize >= 4096 ? 60 : 40;
+      cam.left = cam.bottom = -half;
+      cam.right = cam.top = half;
+      cam.near = 100;
+      cam.far = 500;
       this.sun.shadow.bias = -0.0004;
       this.sun.shadow.normalBias = 0.6;
     }

@@ -10,7 +10,7 @@ export type ActionName =
 const LOCO = ['idle', 'walk', 'run'] as const;
 
 /** Procedural upper-body poses for player interactions (the clip library has no hug or high-five). */
-export type PoseName = 'hug' | 'highfive' | 'kiss' | 'hold' | 'hold_l' | 'namaste' | 'carry' | 'carried' | 'give' | 'receive';
+export type PoseName = 'hug' | 'highfive' | 'kiss' | 'hold' | 'hold_l' | 'namaste' | 'carry' | 'carried' | 'give' | 'receive' | 'guard' | 'jab' | 'hit_react';
 
 type Axis = 'x' | 'y' | 'z';
 /**
@@ -82,6 +82,29 @@ export const POSES: Record<PoseName, Record<string, [Axis, number][]>> = {
   receive: {
     Bip01_R_UpperArm: [['y', 0.18], ['z', -1.05]],
     Bip01_R_Forearm: [['y', -0.4]],
+  },
+  // Fists up in front of the face, elbows in (fights: CRIME_JAIL.md).
+  guard: {
+    Bip01_R_UpperArm: [['y', -0.35], ['z', -0.75]],
+    Bip01_R_Forearm: [['y', -1.9]],
+    Bip01_L_UpperArm: [['y', 0.35], ['z', -0.75]],
+    Bip01_L_Forearm: [['y', 1.9]],
+    Bip01_Spine1: [['z', 0.12]],
+  },
+  // Right arm straight out at shoulder height.
+  jab: {
+    Bip01_R_UpperArm: [['y', -0.05], ['z', -1.45]],
+    Bip01_R_Forearm: [['y', -0.15]],
+    Bip01_L_UpperArm: [['y', 0.35], ['z', -0.75]],
+    Bip01_L_Forearm: [['y', 1.9]],
+    Bip01_Spine1: [['z', 0.18], ['y', -0.2]],
+  },
+  // Rocked back, head snapped sideways.
+  hit_react: {
+    Bip01_Spine1: [['z', -0.3]],
+    Bip01_Head: [['x', 0.45], ['z', -0.2]],
+    Bip01_R_UpperArm: [['y', 0.5]],
+    Bip01_L_UpperArm: [['y', -0.5]],
   },
 };
 

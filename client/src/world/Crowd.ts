@@ -36,6 +36,8 @@ interface Ped {
   cross: Crossing | null;
   /** Current walking speed after slowing for people ahead (drives the walk animation). */
   cur: number;
+  /** Drawn with the decimated mesh (switches with 2 m hysteresis so nobody flickers at the boundary). */
+  far: boolean;
   /** Keep-left lean within the footpath (0..1). */
   lean: number;
   /** Sideways dodge (metres, + = left of travel), eased towards a target each frame. */
@@ -57,6 +59,8 @@ export interface CrowdOptions {
   variants: number;
   /** Baked (far) people are only drawn within this distance. */
   drawRange: number;
+  /** Beyond this distance baked people use the decimated mesh (default: 35 m with a big near pool, else 25 m). */
+  lodDistance?: number;
 }
 
 const NEAR_DIST = 18;
@@ -90,6 +94,9 @@ export class Crowd {
   readonly group = new THREE.Group();
   private baked: BakedAvatar[] = [];
   private batches: { mesh: THREE.InstancedMesh; anim: THREE.InstancedBufferAttribute }[] = [];
+  /** Same avatars with the decimated LOD mesh, for people beyond `lodDistance`. */
+  private lodBatches: { mesh: THREE.InstancedMesh; anim: THREE.InstancedBufferAttribute }[] = [];
+  private lodCounts: number[] = [];
   private peds: Ped[] = [];
   private nextId = 1;
   private nearCount = 0;
@@ -103,10 +110,18 @@ export class Crowd {
   private ready = false;
   private loadingNear = 0;
   private hash = new Map<number, Ped[]>();
+  /** Bucket arrays reused across frames (no per-frame allocation, PRINCIPLES A3). */
+  private bucketPool: Ped[][] = [];
+  /** Reused near-sort buffer. */
+  private sortBuf: { p: Ped; d: number }[] = [];
+  private frameNo = 0;
   private physics: Physics | null = null;
   private capsules: RAPIER.RigidBody[] = [];
   private capsuleOwner: (Ped | null)[] = [];
   private crossers: THREE.Vector3[] = [];
+  private capAt = { x: 0, y: 0, z: 0 };
+  private counts: number[] = [];
+  private posTmp = { x: 0, z: 0, yaw: 0 };
   private crosserCount = 0;
   /** People in the world the crowd should keep clear of. */
   avoid: () => THREE.Vector3[] = () => [];
@@ -156,6 +171,16 @@ export class Crowd {
         mesh.frustumCulled = false;
         mesh.receiveShadow = true;
         this.group.add(mesh);
+        // Far version: shares vertices, materials and VAT textures; only the index (triangles) differs.
+        const lodMesh = new THREE.InstancedMesh(b.lod, b.materials, this.opts.max);
+        const lodAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.opts.max * 4), 4);
+        lodAnim.setUsage(THREE.DynamicDrawUsage);
+        b.lod.setAttribute('aAnim', lodAnim);
+        lodMesh.count = 0;
+        lodMesh.frustumCulled = false;
+        lodMesh.receiveShadow = true;
+        this.group.add(lodMesh);
+        this.lodBatches.push({ mesh: lodMesh, anim: lodAnim });
         this.baked.push(b);
         this.batches.push({ mesh, anim });
         this.ready = true;
@@ -169,6 +194,39 @@ export class Crowd {
     return this.peds.length;
   }
 
+  /** Nearest person within r of p (police included or not), for stealing and fights. */
+  nearestPed(p: THREE.Vector3, r: number, police = false): { id: number; x: number; z: number; yaw: number; police: boolean } | null {
+    let best: Ped | null = null, bd = r;
+    for (const q of this.peds) {
+      if (q.police !== police) continue;
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best ? { id: best.id, x: best.x, z: best.z, yaw: best.yaw, police: best.police } : null;
+  }
+
+  /** How many ordinary people (and constables) are within r of p. */
+  countNear(p: THREE.Vector3, r: number) {
+    let people = 0, police = 0;
+    for (const q of this.peds) {
+      if (Math.hypot(q.x - p.x, q.z - p.z) > r) continue;
+      if (q.police) police++;
+      else people++;
+    }
+    return { people, police };
+  }
+
+  /** A person reacts: stops and stares (spoken to, robbed) or hurries away (after a fight). */
+  startle(id: number, flee: boolean) {
+    const q = this.peds.find((x) => x.id === id);
+    if (!q) return;
+    if (flee) {
+      q.speed = 2.6;
+      q.attention = 0;
+      q.side = -q.side;
+    } else q.attention = 4;
+  }
+
   /** People currently crossing a junction (traffic yields to them). */
   crossing(): THREE.Vector3[] {
     return this.crossers.slice(0, this.crosserCount);
@@ -178,7 +236,7 @@ export class Crowd {
     return {
       id: this.nextId++, avatar: Math.floor(Math.random() * this.baked.length), walking: true, lane: null, s: 0, side: 1, speed: 1.2,
       y: ROAD_Y, ty: ROAD_Y, yaw: 0, clip: VAT_CLIP.walk, phase: Math.random() * 10, near: null, attention: 0, police: false, alive: true,
-      cross: null, cur: 0, lean: 0.35 + Math.random() * 0.45, dodge: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
+      cross: null, cur: 0, far: false, lean: 0.35 + Math.random() * 0.45, dodge: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
       ...init,
     };
   }
@@ -288,6 +346,7 @@ export class Crowd {
     for (const b of this.baked) b.uniforms.uTime.value = this.clock;
     if (!this.ready || !active) {
       for (const b of this.batches) b.mesh.count = 0;
+      for (const b of this.lodBatches) b.mesh.count = 0;
       for (const p of this.peds) if (p.near) p.near.root.visible = false;
       this.parkCapsules();
       return;
@@ -306,13 +365,18 @@ export class Crowd {
       if (far) far.alive = false;
     }
     // Spatial hash of last frame's positions for spacing and spawn checks.
+    for (const list of this.hash.values()) {
+      list.length = 0;
+      this.bucketPool.push(list);
+    }
     this.hash.clear();
     for (const p of this.peds) {
       const k = hashKey(p.x, p.z);
       let list = this.hash.get(k);
-      if (!list) this.hash.set(k, (list = []));
+      if (!list) this.hash.set(k, (list = this.bucketPool.pop() ?? []));
       list.push(p);
     }
+    this.frameNo++;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.peds.length < target) {
       this.spawnTimer = 0.02;
@@ -322,7 +386,7 @@ export class Crowd {
       if (Math.random() < 0.02) this.spawnPolice(focus);
     }
     const avoid = this.avoid();
-    const pos = { x: 0, z: 0, yaw: 0 };
+    const pos = this.posTmp;
     this.crosserCount = 0;
     for (const p of this.peds) {
       const d = Math.hypot(p.x - focus.x, p.z - focus.z);
@@ -334,6 +398,12 @@ export class Crowd {
         continue;
       }
       if (!p.walking || !p.lane) continue;
+      // Far people (out past 60 m) update in three interleaved groups with a 3× step (PRINCIPLES A1).
+      let pdt = dt;
+      if (d > 60) {
+        if ((p.id + this.frameNo) % 3 !== 0) continue;
+        pdt = dt * 3;
+      }
 
       // ---- keep clear of players and other people (steering, not physics)
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
@@ -359,9 +429,9 @@ export class Crowd {
           steer(o.x, o.z, PERSONAL, oncoming, !o.walking || o.attention > 0);
         }
       }
-      p.dodge += (dodgeTo - p.dodge) * Math.min(1, dt * 3);
+      p.dodge += (dodgeTo - p.dodge) * Math.min(1, pdt * 3);
       p.cur = p.speed * slow;
-      const step = p.cur * dt;
+      const step = p.cur * pdt;
 
       // ---- crossing a junction: straight line to the next footpath
       if (p.cross) {
@@ -371,9 +441,9 @@ export class Crowd {
         p.x = c.x0 + (c.x1 - c.x0) * f;
         p.z = c.z0 + (c.z1 - c.z0) * f;
         const yaw = Math.atan2(c.x1 - c.x0, c.z1 - c.z0);
-        p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, dt * 8);
+        p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, pdt * 8);
         p.ty = ROAD_Y;
-        p.y += (p.ty - p.y) * Math.min(1, dt * 10);
+        p.y += (p.ty - p.y) * Math.min(1, pdt * 10);
         if (f >= 1) p.cross = null;
         else this.noteCrosser(p);
         continue;
@@ -388,7 +458,7 @@ export class Crowd {
       const e = this.roads.edges[p.lane.edge];
 
       // ---- look ahead for walls (footpath cut by a building), other roads and the surface height
-      p.checkT -= dt;
+      p.checkT -= pdt;
       if (p.checkT <= 0) {
         p.checkT = 0.3 + Math.random() * 0.25;
         const ahead = Math.min(len, p.s + 2.5);
@@ -421,8 +491,8 @@ export class Crowd {
       this.roads.sample(p.lane, p.s, this.walkOffset(p, e.w), pos);
       p.x = pos.x;
       p.z = pos.z;
-      p.yaw += Math.atan2(Math.sin(pos.yaw - p.yaw), Math.cos(pos.yaw - p.yaw)) * Math.min(1, dt * 6);
-      p.y += (p.ty - p.y) * Math.min(1, dt * 10);
+      p.yaw += Math.atan2(Math.sin(pos.yaw - p.yaw), Math.cos(pos.yaw - p.yaw)) * Math.min(1, pdt * 6);
+      p.y += (p.ty - p.y) * Math.min(1, pdt * 10);
     }
     this.peds = this.peds.filter((p) => {
       if (!p.alive && p.near) this.releaseNear(p);
@@ -512,7 +582,15 @@ export class Crowd {
 
   /** Swap the closest people to full animated characters (and back when they walk away); give the nearest solid capsules. */
   private updateNear(dt: number, focus: THREE.Vector3) {
-    const sorted = this.peds.map((p) => ({ p, d: Math.hypot(p.x - focus.x, p.z - focus.z) })).sort((a, b) => a.d - b.d);
+    const sorted = this.sortBuf;
+    for (let i = 0; i < this.peds.length; i++) {
+      const p = this.peds[i];
+      const e = sorted[i] ?? (sorted[i] = { p, d: 0 });
+      e.p = p;
+      e.d = Math.hypot(p.x - focus.x, p.z - focus.z);
+    }
+    sorted.length = this.peds.length;
+    sorted.sort((a, b) => a.d - b.d);
     for (let i = 0; i < sorted.length; i++) {
       const { p, d } = sorted[i];
       const want = p.police || (i < this.opts.near && d < NEAR_DIST);
@@ -545,7 +623,8 @@ export class Crowd {
         }
         continue;
       }
-      const at = { x: p.x, y: p.y + 0.83, z: p.z };
+      const at = this.capAt;
+      at.x = p.x; at.y = p.y + 0.83; at.z = p.z;
       // A capsule that changes owner teleports; one that follows its person moves kinematically.
       if (this.capsuleOwner[i] !== p) body.setTranslation(at, false);
       else body.setNextKinematicTranslation(at);
@@ -588,14 +667,22 @@ export class Crowd {
   }
 
   private writeBatches(focus: THREE.Vector3) {
-    const counts = new Array(this.batches.length).fill(0);
+    const counts = this.counts, lodCounts = this.lodCounts;
+    counts.length = lodCounts.length = this.batches.length;
+    counts.fill(0);
+    lodCounts.fill(0);
     const r2 = this.opts.drawRange * this.opts.drawRange;
+    const lodD = this.opts.lodDistance ?? (this.opts.near >= 20 ? 35 : 25);
+    const farIn = (lodD + 2) ** 2, farOut = (lodD - 2) ** 2;
     for (const p of this.peds) {
       if (p.near || p.avatar < 0) continue;
-      if ((p.x - focus.x) ** 2 + (p.z - focus.z) ** 2 > r2) continue;
-      const b = this.batches[p.avatar];
+      const d2 = (p.x - focus.x) ** 2 + (p.z - focus.z) ** 2;
+      if (d2 > r2) continue;
+      if (p.far ? d2 < farOut : d2 > farIn) p.far = !p.far;
+      const far = p.far;
+      const b = far ? this.lodBatches[p.avatar] : this.batches[p.avatar];
       if (!b) continue;
-      const i = counts[p.avatar]++;
+      const i = far ? lodCounts[p.avatar]++ : counts[p.avatar]++;
       this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, p.yaw);
       this.tmp.compose(this.v.set(p.x, p.y, p.z), this.q, this.one);
       b.mesh.setMatrixAt(i, this.tmp);
@@ -603,10 +690,18 @@ export class Crowd {
       const moving = p.walking && p.attention <= 0;
       b.anim.setXYZW(i, moving ? VAT_CLIP.walk : p.clip, p.phase, moving ? p.cur / walkSpeed : 1, 0);
     }
-    this.batches.forEach((b, k) => {
-      b.mesh.count = counts[k];
+    this.flush(this.batches, counts);
+    this.flush(this.lodBatches, lodCounts);
+  }
+
+  private flush(list: { mesh: THREE.InstancedMesh; anim: THREE.InstancedBufferAttribute }[], n: number[]) {
+    for (let k = 0; k < list.length; k++) {
+      const b = list[k];
+      b.mesh.count = n[k];
+      if (!n[k]) continue;
       b.mesh.instanceMatrix.needsUpdate = true;
       b.anim.needsUpdate = true;
-    });
+    }
   }
+
 }

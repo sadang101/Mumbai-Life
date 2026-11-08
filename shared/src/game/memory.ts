@@ -80,6 +80,8 @@ export interface Cond {
   fact?: [string, MemoryTag];
   flag?: string;
   notFlag?: string;
+  /** Flag equals a value (story branches: { flagIs: ['bag_choice', 'kadam'] }). */
+  flagIs?: [string, FlagValue];
   stage?: RelStage;
   rep?: [FactionId, number];
   /** Mood of an NPC below a value. */
@@ -113,6 +115,7 @@ export function evalCond(c: Cond | undefined, ctx: CondContext): boolean {
   if (c.fact && !(v?.facts[c.fact[0]] ?? []).includes(c.fact[1])) return false;
   if (c.flag && !ctx.flags[c.flag]) return false;
   if (c.notFlag && ctx.flags[c.notFlag]) return false;
+  if (c.flagIs && ctx.flags[c.flagIs[0]] !== c.flagIs[1]) return false;
   if (c.stage && ctx.stageIndex(ctx.stage) < ctx.stageIndex(c.stage)) return false;
   if (c.rep && (ctx.factions[c.rep[0]] ?? 0) < c.rep[1]) return false;
   if (c.moodBelow && (v?.mood[c.moodBelow[0]] ?? 0) >= c.moodBelow[1]) return false;

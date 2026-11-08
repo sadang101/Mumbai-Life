@@ -1,4 +1,4 @@
-import type { DialogueDef } from './types.ts';
+import type { DialogueDef, FlagValue } from './types.ts';
 
 /**
  * All story conversations. A dialogue id with "@anna" or "@sarang" overrides the base dialogue for that
@@ -6,6 +6,108 @@ import type { DialogueDef } from './types.ts';
  */
 const list: DialogueDef[] = [
   // ------------------------------------------------------------------ Prologue
+  // ------------------------------------------------------------------ NPC chats (memory-aware)
+  {
+    // Repeatable chat at Fatima's stall. Kindness builds trust slowly (the server caps how much chat
+    // can earn per day); rudeness costs it and sours her mood (NPC_MEMORY.md acceptance 2).
+    id: 'fatima_chat',
+    lines: [
+      { s: 'fatima', t: 'Arre, you. Busy evening. You want something or you’re just here to stare at my kheema?' },
+      {
+        s: 'fatima', t: 'Sit if you’re sitting.',
+        choices: [
+          { t: '"Your kheema pav is the best in Dadar, Aunty."', mem: { tag: 'gift', trust: 3 }, next: 2 },
+          { t: '"Can I help with anything during the rush?"', mem: { tag: 'helped', trust: 4 }, next: 3 },
+          { t: '"Your chai is too sweet and your prices are too high."', mem: { tag: 'insulted', trust: -15 }, next: 4 },
+        ],
+      },
+      { s: 'fatima', t: 'Flattery! ...Okay, okay. Extra onions for you next time.', anim: 'laugh', end: true },
+      { s: 'fatima', t: 'Wash those glasses then. Haan, like that. Good child.', anim: 'work', end: true },
+      { s: 'fatima', t: 'Then go to the five-star hotel, madam-sir. Fatima doesn’t need your opinion.', anim: 'talk_angry', end: true },
+    ],
+  },
+
+  // ------------------------------------------------------------------ City events (cityEvents.ts)
+  {
+    id: 'ev_directions',
+    lines: [
+      { s: 'ev', t: 'Excuse me! Sorry... which way to Siddhivinayak temple? Everyone points in a different direction.' },
+      {
+        s: 'ev', t: 'My phone died and my husband has the tickets.',
+        choices: [
+          { t: 'Walk her to the right road and show the way.', set: { ev: 'helped' }, next: 2 },
+          { t: '"Sorry, I’m new here too."', set: { ev: 'ignored' }, next: 3 },
+        ],
+      },
+      { s: 'ev', t: 'Thank you, beta! Mumbai people are so kind. I’ll tell everyone in Pune.', end: true },
+      { s: 'ev', t: 'Arre, no problem. I’ll ask the chaiwala.', end: true },
+    ],
+  },
+  {
+    id: 'ev_shop_help',
+    lines: [
+      { s: 'ev', t: 'Oye, you! Strong arms? The tempo dropped twenty sacks of rice and my helper ran off to watch cricket.' },
+      {
+        s: 'ev', t: 'Ten minutes. Fifty rupees and a chai.',
+        choices: [
+          { t: 'Roll up your sleeves and carry the sacks.', set: { ev: 'helped' }, next: 2 },
+          { t: '"Can’t right now."', set: { ev: 'ignored' }, next: 3 },
+        ],
+      },
+      { s: 'ev', t: 'Shabaash! Here, fifty. Come by any time, I’ll remember your face.', end: true },
+      { s: 'ev', t: 'Hmph. Young people these days.', end: true },
+    ],
+  },
+  {
+    id: 'ev_argument',
+    lines: [
+      { s: 'ev', t: 'Meter is broken, so I said ninety! Ninety! And this sahab wants to pay forty!' },
+      {
+        s: 'narrator', t: 'A small crowd is gathering. The passenger is red in the face.',
+        choices: [
+          { t: 'Step in: "Bhaiya, sixty-five, both of you lose a little. Done?"', set: { ev: 'calmed' }, next: 2 },
+          { t: 'Back the passenger: "Broken meter is your problem."', set: { ev: 'sided' }, next: 3 },
+          { t: 'Walk away. Not your fight.', set: { ev: 'left' }, next: 4 },
+        ],
+      },
+      { s: 'ev', t: '...Sixty-five. Fine. Only because you asked nicely.', end: true },
+      { s: 'ev', t: 'Wah. Everybody is a judge in this city.', end: true },
+      { s: 'narrator', t: 'Behind you, the shouting starts again.', end: true },
+    ],
+  },
+  {
+    id: 'ev_musician',
+    lines: [
+      { s: 'narrator', t: 'An old man plays "Yeh Hai Bombay Meri Jaan" on a dented harmonium. A few people hum along.' },
+      {
+        s: 'ev', t: 'Ek aur? One more, for the young one?',
+        choices: [
+          { t: 'Drop ₹20 in his box.', set: { ev: 'tipped' }, money: -20, next: 2 },
+          { t: 'Clap along and smile.', set: { ev: 'clapped' }, next: 3 },
+        ],
+      },
+      { s: 'ev', t: 'Jeete raho! This city is hard, but songs make it softer.', end: true },
+      { s: 'ev', t: 'Clapping is also payment, baba. God bless.', end: true },
+    ],
+  },
+  {
+    id: 'ev_follower',
+    lines: [
+      { s: 'narrator', t: 'The same man in a black jacket. You saw him outside the chawl yesterday, and at the station this morning.' },
+      {
+        s: 'narrator', t: 'He’s pretending to text, but his phone screen is dark.',
+        choices: [
+          { t: 'Walk straight up to him: "Are you following me?"', set: { ev: 'confronted' }, next: 2 },
+          { t: 'Quietly take a photo of him.', set: { ev: 'photo' }, next: 3 },
+          { t: 'Keep walking. Don’t look back.', set: { ev: 'ignored' }, next: 4 },
+        ],
+      },
+      { s: 'ev', t: 'Following? Arre, it’s a free country. Say hello to the parcel for me.', end: true },
+      { s: 'narrator', t: 'Click. A little blurry, but you can see the tattoo on his wrist: an anchor.', end: true },
+      { s: 'narrator', t: 'When you glance at a shop window, he’s gone.', end: true },
+    ],
+  },
+
   // ------------------------------------------------------------------ Act 1: The Missing Package
   {
     id: 'package_found',
@@ -384,4 +486,41 @@ export const SPEAKER_NAMES: Record<string, string> = {
 
 export function dialogueFor(id: string, player: string): DialogueDef | undefined {
   return DIALOGUES[`${id}@${player}`] ?? DIALOGUES[id];
+}
+
+/**
+ * Everything a dialogue's choices can grant (all player variants together). The server accepts a
+ * client's reported flags, money and memory effects only if they match this (the server decides).
+ */
+export interface DialogueEffects {
+  flags: Map<string, Set<FlagValue>>;
+  /** Every total of choice money a run through the dialogue could add up to. */
+  money: Set<number>;
+  /** Declared memory effects, as JSON. */
+  mem: Set<string>;
+}
+
+const effectsCache = new Map<string, DialogueEffects>();
+
+export function dialogueEffects(id: string): DialogueEffects {
+  let fx = effectsCache.get(id);
+  if (fx) return fx;
+  fx = { flags: new Map(), money: new Set([0]), mem: new Set() };
+  const amounts: number[] = [];
+  for (const d of [DIALOGUES[id], DIALOGUES[`${id}@sarang`], DIALOGUES[`${id}@anna`]]) {
+    for (const line of d?.lines ?? []) {
+      for (const c of line.choices ?? []) {
+        for (const [k, v] of Object.entries(c.set ?? {})) {
+          if (!fx.flags.has(k)) fx.flags.set(k, new Set());
+          fx.flags.get(k)!.add(v);
+        }
+        if (c.money) amounts.push(c.money);
+        if (c.mem) fx.mem.add(JSON.stringify(c.mem));
+      }
+    }
+  }
+  // Subset sums of choice amounts (dialogues have only a handful of priced choices).
+  for (const a of amounts.slice(0, 12)) for (const m of [...fx.money]) fx.money.add(m + a);
+  effectsCache.set(id, fx);
+  return fx;
 }

@@ -1,6 +1,6 @@
 import type { RelStage } from '../game/couple.ts';
 import type { CrimeKind } from '../game/crime.ts';
-import type { Cond, MemEffect } from '../game/memory.ts';
+import type { Cond, FactionId, MemEffect } from '../game/memory.ts';
 export type PlayerId = 'sarang' | 'anna';
 export type FlagValue = string | number | boolean;
 
@@ -73,7 +73,27 @@ export type StepDef =
   | { k: 'flag'; flag: string; text: string }
   | { k: 'in_jail'; text: string }
   | { k: 'bail_paid'; who?: PlayerId; text: string }
-  | { k: 'visit'; text: string };
+  | { k: 'visit'; text: string }
+  // ---- MISSIONS.md additions
+  /** A dialogue whose choices set branch/ending flags (same as talk; the name says it matters). */
+  | { k: 'choose'; npc: string; dialogue: string; text: string }
+  /** Both players play `dialogue` (which sets flag `key`); completes when both picked the same value. Otherwise `argue` plays and they choose again. */
+  | { k: 'agree'; key: string; dialogue: string; argue?: string; text: string }
+  /** An NPC walks from `from` to `place`; stay within 15 m of them until they arrive. */
+  | { k: 'follow' | 'escort'; npc: string; from: string; place: string; text: string }
+  /** Catch someone fleeing from `place` within `seconds` (real time). Retry on failure. */
+  | { k: 'chase'; target: string; place: string; seconds?: number; text: string }
+  /** Bring an item from your bag to a place (it's handed over). */
+  | { k: 'deliver'; item: string; place: string; radius?: number; text: string }
+  /** The inner step must complete within `seconds` of real time, or the step restarts. */
+  | { k: 'timed'; seconds: number; inner: StepDef; text: string }
+  | { k: 'stage'; stage: RelStage; text: string }
+  | { k: 'rep'; faction: FactionId; min: number; text: string }
+  | { k: 'own'; what: 'flat' | 'business' | 'vehicle'; text: string }
+  /** A scripted cutscene (shared/src/story/scenes.ts); completes when every participant has watched it. */
+  | { k: 'scene'; id: string; text: string }
+  /** A text thread from an NPC or unknown number (shared/src/story/texts.ts); a reply advances the step, silence times out. */
+  | { k: 'text'; script: string; text: string };
 
 export interface QuestDef {
   id: string;
@@ -84,8 +104,12 @@ export interface QuestDef {
   /** each = both players do it separately; both = co-op, progress shared. */
   who: PlayerId | 'each' | 'both';
   summary: string;
-  requires?: { quests?: string[]; day?: number; hour?: [number, number]; flag?: string };
+  requires?: { quests?: string[]; day?: number; hour?: [number, number]; flag?: string; notFlag?: string; any?: string[] };
   steps: StepDef[];
+  /** Asymmetric co-op (who 'both'): each player runs their own steps; done when both finish. */
+  roles?: Partial<Record<PlayerId, StepDef[]>>;
+  /** After completion the first branch whose condition holds becomes available; the others are skipped. */
+  branches?: { when: Cond; next: string }[];
   reward?: {
     money?: number; mood?: number; flags?: Record<string, FlagValue>; skill?: [string, number]; stage?: RelStage;
     /** Schedules a market headline by story news id (MARKET.md). */
