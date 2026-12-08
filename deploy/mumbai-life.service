@@ -1,0 +1,17 @@
+# systemd unit for a Linux server without Docker (Node 22 installed, repo in /opt/mumbai-life, built with npm ci && npm run build).
+# sudo cp deploy/mumbai-life.service /etc/systemd/system/ && sudo systemctl enable --now mumbai-life
+[Unit]
+Description=Mumbai Life game server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/mumbai-life
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+User=mumbai
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=2567 WORLD_ALWAYS_RUNNING=1 STORE=sqlite TRUST_PROXY=1
+Environment=DATA_DIR=/var/lib/mumbai-life CONFIG_DIR=/var/lib/mumbai-life/config NODE_NO_WARNINGS=1
+
+[Install]
+WantedBy=multi-user.target

@@ -105,6 +105,8 @@ input { font: inherit; }
   background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--muted); pointer-events: none;
   white-space: nowrap; transition: opacity 0.4s;
 }
+/* The one-line hint is ~700 px wide: on narrower windows it would run under the needs panel and the corner buttons. */
+@media (max-width: 1100px) { .hint { display: none; } }
 .hint kbd { background: rgba(255, 255, 255, 0.12); border-radius: 4px; padding: 1px 6px; color: var(--text); font-family: inherit; font-size: 12px; }
 
 .toast {
@@ -173,13 +175,13 @@ input { font: inherit; }
 .touch.on { display: block; }
 .joy { position: fixed; width: 110px; height: 110px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); display: none; pointer-events: none; }
 .joy i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 255, 255, 0.55); }
-.touch-btns { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: 12px; display: grid; grid-template-columns: repeat(3, 50px); gap: 8px; pointer-events: auto; }
+.touch-btns { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: 12px; display: grid; grid-template-columns: repeat(4, 50px); gap: 8px; pointer-events: auto; }
 .touch-btns button {
   width: 50px; height: 50px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.35);
   display: grid; place-items: center; padding: 0; line-height: 1;
 }
 .touch-btns button svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.touch-btns button.use { background: rgba(255, 194, 51, 0.35); border-color: rgba(255, 194, 51, 0.7); }
+.touch-btns button.tb-use { background: rgba(255, 194, 51, 0.35); border-color: rgba(255, 194, 51, 0.7); }
 .touch-btns button.on { background: rgba(255, 183, 3, 0.45); }
 
 
@@ -260,6 +262,13 @@ input { font: inherit; }
 }
 .dialogue .choices button:hover:not(:disabled) { border-color: #ffc233; background: rgba(255, 194, 51, 0.1); }
 .dialogue .choices button:disabled { opacity: 0.4; cursor: not-allowed; }
+/* A choice that concerns both players (RELATIONSHIP.md "Trust"). */
+.dialogue .choices button .for-two { display: block; margin: 3px 0 0 26px; font-size: 11px; font-weight: 700; color: #ffc233; }
+/* Trust lines under the bond bar in the partner menu. */
+.trust { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 10px; font-size: 12px; color: var(--muted); }
+.trust b { color: var(--text, #fff); }
+.trust small { flex-basis: 100%; font-size: 11px; opacity: 0.8; }
+.trust small:empty { display: none; }
 .dialogue .choices button span { background: rgba(255,255,255,0.12); border-radius: 5px; padding: 1px 7px; font-size: 12px; font-weight: 800; }
 .dialogue .hint { color: var(--muted); font-size: 12px; margin-top: 10px; text-align: right; }
 .dialogue .call {
@@ -306,6 +315,8 @@ input { font: inherit; }
 .card.locked { opacity: 0.55; }
 .card .meta { font-size: 12px; color: #ffd37a; margin: 4px 0 8px; }
 .card.quest .objective { color: #ffc233; font-weight: 600; font-size: 13px; }
+/* Diary: chapters that are next but not open yet. */
+.card.quest.soon { opacity: 0.72; border-style: dashed; }
 .section { margin: 14px 2px 8px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
 .bank-card { padding: 16px; border-radius: 14px; background: linear-gradient(135deg, #1d70b8, #0b3d6b); margin-bottom: 10px; }
 .bank-card small { opacity: 0.8; }
@@ -369,12 +380,6 @@ input { font: inherit; }
   .note.quest { font-size: 12px; }
   .prompt { font-size: 12px; padding: 6px 12px; bottom: 12px; }
   .prompt kbd { padding: 1px 7px; }
-  .phone { top: 0; right: 0; bottom: 0; width: min(330px, 46vw); height: 100%; border-radius: 0; padding: 0; }
-  .phone .screen { border-radius: 0; }
-  .phone .home { grid-auto-rows: 70px; overflow: auto; padding: 12px; }
-  .app-icon i { width: 46px; height: 46px; font-size: 22px; border-radius: 12px; }
-  .app-bar { padding: 12px 12px 8px; font-size: 15px; }
-  .phone .status { padding: 6px 16px 2px; font-size: 11px; }
   .dialogue.open .bar { height: 4vh; }
   .dialogue .box { bottom: calc(4vh + 6px); padding: 10px 14px; width: min(600px, calc(100vw - 220px)); }
   .dialogue .name { font-size: 12px; margin-bottom: 3px; }
@@ -395,6 +400,12 @@ input { font: inherit; }
 }
 
 /* Phones held upright: ask to rotate (the game is landscape-only). */
+/* Connection lost: dims the game and says what is happening (Game.ts wireNet). */
+.netlost { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(8, 11, 16, 0.72); backdrop-filter: blur(3px); }
+.netlost .box { width: min(340px, 82vw); padding: 18px 20px; border-radius: 14px; background: var(--panel-solid); border: 1px solid rgba(255, 255, 255, 0.08); text-align: center; }
+.netlost b { display: block; font-size: 16px; }
+.netlost p { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.netlost button { margin-top: 14px; width: 100%; }
 .rotate { position: fixed; inset: 0; z-index: 100; display: none; place-items: center; text-align: center; background: #0b0f14; padding: 24px; }
 .rotate div { font-size: 54px; animation: tilt 1.6s infinite ease-in-out; }
 .rotate p { color: var(--muted); font-size: 15px; }
@@ -475,3 +486,43 @@ input { font: inherit; }
 /* Shop memory: regular's greeting / banned */
 .regular-note { padding: 7px 10px; border-radius: 9px; background: rgba(255, 194, 51, 0.1); color: #ffe39a; font-size: 12px; font-style: italic; margin-bottom: 6px; }
 .regular-note.bad { background: rgba(255, 93, 93, 0.12); color: #ffb3b3; }
+
+/* Proposal question (full screen) */
+.proposal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, rgba(60, 20, 40, 0.75), rgba(0, 0, 0, 0.88)); text-align: center; animation: slidein 0.4s ease-out; }
+.proposal .ring { font-size: 64px; animation: float 2.4s infinite ease-in-out; }
+.proposal p { color: #ffc7dd; margin: 6px 0 0; font-size: 16px; }
+.proposal h2 { margin: 6px 0 18px; font-size: 32px; letter-spacing: -0.01em; }
+.proposal .actions { justify-content: center; gap: 12px; }
+.proposal .primary { width: auto; padding: 12px 34px; }
+
+/* ------------------------------------------------------------- menu (Esc) */
+.menu-btn {
+  position: fixed; right: 108px; bottom: 12px; width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--line);
+  background: var(--panel); backdrop-filter: blur(8px); display: grid; place-items: center; font-size: 19px; color: var(--text);
+}
+body.is-touch .menu-btn {
+  right: calc(max(12px, env(safe-area-inset-right)) + 160px); bottom: auto; top: max(12px, env(safe-area-inset-top)); width: 36px; height: 36px; font-size: 16px;
+}
+@media (max-height: 520px) {
+  body.is-touch .menu-btn { right: calc(max(12px, env(safe-area-inset-right)) + 104px); top: max(8px, env(safe-area-inset-top)); }
+}
+.modal.menu .sheet { width: min(560px, 100%); }
+.menu-sec { padding: 4px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.menu-sec:last-child { border-bottom: 0; margin-bottom: 0; }
+.menu-sec h4 { margin: 6px 0 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.menu-line { display: flex; align-items: center; gap: 12px; padding: 7px 0; font-size: 14px; }
+.menu-line > span { flex: 1; }
+.menu-line small { display: block; color: var(--muted); font-size: 11px; }
+.menu-line input[type="range"] { flex: 1.2; accent-color: var(--accent); }
+.menu-line input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); }
+.menu-line b { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.menu-line select { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+.menu-note { margin: 4px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.menu-keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; align-items: center; font-size: 13px; }
+.menu-keys kbd, .menu-keys button {
+  font: 600 12px ui-monospace, Consolas, monospace; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.07); color: var(--text); text-align: left; white-space: nowrap;
+}
+.menu-keys button { cursor: pointer; }
+.menu-keys button:hover { border-color: var(--accent); }
+.menu-keys span { color: var(--muted); }

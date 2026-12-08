@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ITEMS } from '@ml/shared';
+import { ITEMS, type ZappyOrder } from '@ml/shared';
 import { Modal } from '../ui/Panels.ts';
 import type { Interactions } from './Interactions.ts';
 import type { PlacesData, ShopPlace } from './PlacesData.ts';
@@ -15,13 +15,16 @@ export interface Waypoint {
 /** Zappy Eats delivery partner: pick up at a real restaurant, drop off across the neighbourhood. */
 export class DeliveryJob {
   online = false;
-  private order: { pickup: ShopPlace; drop: { x: number; z: number; name: string }; picked: boolean; started: number; distance: number; due: number } | null = null;
+  private order: { pickup: ShopPlace; drop: { x: number; z: number; name: string }; picked: boolean; started: number; distance: number; due: number; zid?: number } | null = null;
+  /** Orders your partner placed with Zappy Eats while you are on shift (the server assigns them to you). */
+  private partnerJobs: ZappyOrder[] = [];
   private rand = Math.random;
 
   constructor(private state: PlayerState, private places: PlacesData, private inter: Interactions, private player: () => THREE.Vector3, private toast: (t: string) => void) {}
 
   toggle() {
     this.online = !this.online;
+    this.state.act({ k: 'zappy_shift', on: this.online }, true);
     if (this.online) this.newOrder();
     else this.clear();
     this.toast(this.online ? 'You are online on Zappy Eats. New order assigned!' : 'You are offline.');
@@ -33,6 +36,50 @@ export class DeliveryJob {
     return this.order.picked ? `Deliver to ${this.order.drop.name}` : `Pick up from ${this.order.pickup.name}`;
   }
 
+  /** The server's list of partner orders assigned to us (♥); the first unfinished one becomes our next job. */
+  setPartnerJobs(jobs: ZappyOrder[]) {
+    this.partnerJobs = jobs;
+    if (!this.online) return;
+    const cur = this.order;
+    if (cur?.zid != null && !jobs.some((j) => j.id === cur.zid)) {
+      this.clear();
+      this.newOrder();
+    } else if (jobs.length && (!cur || (!cur.picked && cur.zid == null))) {
+      this.newOrder();
+      this.toast(`♥ ${this.partnerName()} ordered food. Pick it up!`);
+    }
+  }
+
+  private partnerName() {
+    return this.state.save.id === 'sarang' ? 'Anna' : 'Sarang';
+  }
+
+  private startPartnerJob(j: ZappyOrder) {
+    const distance = Math.hypot(j.x - j.sx, j.z - j.sz);
+    const pickup: ShopPlace = { id: j.shop, kind: 'restaurant', name: j.shopName, x: j.sx, z: j.sz };
+    this.order = {
+      pickup, drop: { x: j.x, z: j.z, name: `♥ ${j.label}` }, picked: j.picked, started: performance.now(), distance, due: (distance / 3.2) * 1.6 + 60, zid: j.id,
+    };
+    if (j.picked) return this.setDrop();
+    this.inter.set({
+      id: 'delivery_pickup',
+      pos: new THREE.Vector3(j.sx, 0, j.sz),
+      radius: 6,
+      // Above the shop's own prompts ("Eat in", the shop menu) at the same spot: the order comes first.
+      priority: 6,
+      label: () => (this.order && !this.order.picked ? `Pick up ♥ order (${j.shopName})` : null),
+      act: async () => {
+        if (!this.order) return;
+        const r = await this.state.act({ k: 'zappy_pickup', id: j.id });
+        if (!r.ok || !this.order) return;
+        this.order.picked = true;
+        this.order.started = performance.now();
+        this.inter.remove('delivery_pickup');
+        this.setDrop();
+      },
+    });
+  }
+
   private clear() {
     this.order = null;
     this.inter.remove('delivery_pickup');
@@ -41,11 +88,14 @@ export class DeliveryJob {
 
   private newOrder() {
     this.clear();
+    const pj = this.partnerJobs.find((j) => j.rider === this.state.save.id);
+    if (pj) return this.startPartnerJob(pj);
     const p = this.player();
     const near = this.places.shops.filter((s) => FOOD_KINDS.has(s.kind) && Math.hypot(s.x - p.x, s.z - p.z) < 650 && Math.hypot(s.x - p.x, s.z - p.z) > 60);
     if (!near.length) {
       this.toast('No restaurants near you. Move closer to a busy area (try near a station).');
       this.online = false;
+      this.state.act({ k: 'zappy_shift', on: false }, true);
       return;
     }
     const pickup = near[Math.floor(this.rand() * near.length)];
@@ -69,7 +119,8 @@ export class DeliveryJob {
       id: 'delivery_pickup',
       pos: new THREE.Vector3(pickup.x, 0, pickup.z),
       radius: 6,
-      priority: 3,
+      // Above the shop's own prompts ("Eat in", the shop menu) at the same spot: the order comes first.
+      priority: 6,
       label: () => (this.order && !this.order.picked ? `Pick up Zappy order (${pickup.name})` : null),
       act: () => {
         if (!this.order) return;
@@ -88,9 +139,18 @@ export class DeliveryJob {
       id: 'delivery_drop',
       pos: new THREE.Vector3(o.drop.x, 0, o.drop.z),
       radius: 6,
-      priority: 3,
+      // Above the shop's own prompts ("Eat in", the shop menu) at the same spot: the order comes first.
+      priority: 6,
       label: () => (this.order?.picked ? 'Hand over the order' : null),
       act: async () => {
+        if (o.zid != null) {
+          const r = await this.state.act({ k: 'zappy_handover', id: o.zid });
+          if (r.ok) {
+            this.partnerJobs = this.partnerJobs.filter((j) => j.id !== o.zid);
+            this.newOrder();
+          }
+          return;
+        }
         const secs = (performance.now() - o.started) / 1000;
         const quality = secs <= o.due ? 1 : Math.max(0.2, 1 - (secs - o.due) / o.due);
         const r = await this.state.act({ k: 'task', job: 'delivery', quality, distance: o.distance });

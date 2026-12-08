@@ -202,10 +202,10 @@ export const QUESTS: QuestDef[] = [
     steps: [
       { k: 'talk', npc: 'kaka', dialogue: 'vadapav_plan', text: 'Tell Ramu Kaka about your plan' },
       { k: 'money', amount: 25000, text: 'Save ₹25,000 for a cart and a licence' },
-      { k: 'cook', recipe: 'aloo_sabzi', text: 'Practise: cook aloo sabzi at home' },
+      { k: 'cook', recipe: 'aloo_sabzi', text: 'Practise: cook aloo sabzi at home (needs cooking skill 10; chai and poha build it)' },
     ],
     reward: { flags: { cart_ready: true } },
-    outro: 'The cart maker in Parel shakes your hand. "For Ramu, anything." Your cart will be ready soon. (Business arrives with Phase 5.)',
+    outro: 'The cart maker in Parel shakes your hand. "For Ramu, anything." Your cart will be ready soon.',
   },
   {
     id: 'a2_pitch', act: 2, chapter: 'Act 2 · Hustle', title: 'Pitch Night', who: 'anna',

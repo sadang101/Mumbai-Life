@@ -35,6 +35,11 @@ export class MemoryModule implements ServerModule {
     return m;
   }
 
+  /** Trust one NPC has in one player (their base trust until they've met). */
+  trustOf(pid: string, npcId: string): number {
+    return this.state.npcs[npcId]?.trust[pid] ?? NPC_BY_ID[npcId]?.baseTrust ?? 0;
+  }
+
   private shop(id: string): ShopMemory {
     return (this.state.shops[id] ??= { visits: {}, owes: {}, owedAt: {}, banned: {} });
   }
@@ -119,6 +124,11 @@ export class MemoryModule implements ServerModule {
       case 'helped': return this.onHelped(e.who, e.npc, e.hood);
       case 'insulted': return this.onInsulted(e.who, e.npc);
       case 'crime': return this.onCrime(e.who, e.witnesses, e.hood);
+      case 'pet_lost':
+        // Kaka and Fatima both hear about a pet left to starve.
+        this.applyMem(e.who, 'kaka', { tag: 'neglected_pet', trust: -10 });
+        this.applyMem(e.who, 'fatima', { tag: 'neglected_pet', trust: -6 });
+        return;
       default: return;
     }
   }

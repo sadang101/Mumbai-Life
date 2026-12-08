@@ -1,7 +1,7 @@
 # Architecture
 
-Owner: Creative Director / Lead Architect (Opus session). Implementation: Sonnet session, from the
-specs in this folder. Change this file before changing the architecture.
+Owner: Creative Director / Lead Architect (the main chat: Opus until 12 Nov 2026, Fable since).
+Implementation: Sonnet session, from the specs in this folder; the lead also implements. Change this file before changing the architecture.
 
 ## 1. Shape of the game
 
@@ -29,7 +29,7 @@ things that don't persist (crowd, traffic, train positions from the shared timet
 | World clock | `World.clock` | `world.json` gameMinutes | `clock` |
 | Player save (money, needs, inventory, job, quests, flags, vehicles, look, wardrobe) | `World.players[id]` (`PlayerSave`) | yes | `welcome.save`, `me` (diffs) |
 | Partner's public bits | derived | — | `partner` (`PartnerView`) |
-| Shared couple state (joint account, messages, bond, stage) | `World.shared` (`SharedState`) | yes (`world.json` shared) | `welcome.shared`, `shared`, `dm` |
+| Shared couple state (joint account, messages, bond, stage, trust, homes, pets) | `World.shared` (`SharedState`) | yes (`world.json` shared) | `welcome.shared`, `shared`, `dm` |
 | NPC memory and reputation | **new** `World.npcs` (see NPC_MEMORY.md) | yes | `npcs` (only what the client needs) |
 | Market (prices, history, holdings) | **new** `World.market` + `PlayerSave.portfolio` | yes | `market` ticks, `me` |
 | Crime (wanted, record, jail term) | **new** `PlayerSave.crime` | yes | `me` |
@@ -42,6 +42,25 @@ Rules:
   old saves load. A new top-level world field gets a `normalizeX()` in its module and is optional in
   `WorldSave`.
 - The client never trusts its own clock for gameplay; `conn.gameMinutes()` is the shared clock.
+
+### 2a. The connection can drop (added 13 Nov 2026)
+Phones sleep and wifi blips, so a lost socket is normal, not an error. `client/src/net/Connection.ts`
+signs in again by itself with the passcode typed at login (memory only; waits 1, 2, 3, 5, 8 s).
+- `conn.onDrop(why, message)`: `'lost'` (retrying) or `'kicked'` (the account signed in on another
+  device; no automatic retry, or two devices would kick each other forever; `conn.rejoin()` takes it
+  back). `conn.onRejoin()` fires when back. `conn.offline` is true in between. There is no `onClose`.
+- After a rejoin the server's fresh save, shared state, partner view and presence are dispatched
+  through the normal `me` / `shared` / `partner` / `presence` handlers. **So a system resyncs for free
+  if all its state arrives in those messages.** State the server keeps only in memory (a rider's shift,
+  a walk in progress) is lost on a server restart: either keep it in the save, or re-send it from
+  `Game`'s `onRejoin`.
+- `Game` shows the `.netlost` banner and keeps input off (`netDown`) until back.
+
+### 2b. Interiors are closed shells (added 13 Nov 2026)
+Interiors are built far off the map (x ≥ 60000), over open sea. Every opening to the outside needs a
+solid door or wall: an open gap shows the sea and lets the player walk out and fall. Check a new
+interior by casting rays outward from each room at knee, chest and head height; none may escape.
+Roofs you can stand on (the chawl terrace) get a parapet collider through `BuildOptions.solidRoofs`.
 
 ## 3. The tick
 
@@ -150,5 +169,6 @@ Every system answers three questions in its spec:
 | [MISSIONS.md](MISSIONS.md) | Quest engine extensions, branching, co-op asymmetric chapters | 9 | Sonnet |
 | [PHASE5.md](PHASE5.md) | Restaurants, Zappy ordering, the mall, homes, loans, furniture | 5 | Sonnet |
 | [RELATIONSHIP.md](RELATIONSHIP.md) | Bond, trust, stages, dates, proposal, wedding | 8 | Opus spec / Sonnet |
+| [PETS.md](PETS.md) | Indie dog, cat, breed dogs: needs, follow, fetch, walks | 8 | Sonnet |
 | [PRINCIPLES.md](PRINCIPLES.md) | Engine, patterns and design-lens rules for both sessions | all | both |
 | ../STORY.md | Story bible | 9 | Opus |

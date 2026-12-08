@@ -22,6 +22,8 @@ export class DayNight {
   private dayFog = new THREE.Color(0xbfcbd3);
   private duskFog = new THREE.Color(0xd09a7a);
   private nightFog = new THREE.Color(0x0b1220);
+  private stormDay = new THREE.Color(0x5f676d);
+  private stormNight = new THREE.Color(0x10151b);
 
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadowSize: number) {
     this.sky.scale.setScalar(4500);
@@ -109,5 +111,29 @@ export class DayNight {
     this.stars.position.copy(focus);
     this.sky.visible = this.night < 0.98;
     this.scene.background = this.sky.visible ? null : this.nightFog;
+  }
+
+  /**
+   * Weather on top of the time of day (call after update): `dim` 0..0.55 darkens the sun and the sky,
+   * `fogBoost` thickens the haze (density x (1 + fogBoost)), and the sky turns a flat monsoon grey;
+   * `haze` thickens it further when the view distance is cut, so the city fades out instead of ending.
+   */
+  weather(dim: number, fogBoost: number, haze = 1) {
+    const k = dim / 0.55;
+    // By day the storm takes the sun away; at night there is little light left to take, so it mostly
+    // thickens the haze (a dark night storm stays readable under the street lamps).
+    const dayK = k * (1 - 0.8 * this.night);
+    this.sun.intensity *= 1 - 0.85 * k;
+    this.hemi.intensity *= 1 - 0.3 * dayK;
+    this.fog.density = 0.0011 * (1 + fogBoost * 2.2) * haze;
+    this.fog.color.lerp(this.night > 0.5 ? this.stormNight : this.stormDay, 0.75 * k);
+    this.renderer.toneMappingExposure *= 1 - 0.38 * dayK;
+    const u = this.sky.material.uniforms;
+    // Overcast: a flat grey dome with no bright halo round the sun.
+    u.turbidity.value = 6 + 6 * k;
+    u.rayleigh.value = 1.6 - 1.3 * k;
+    u.mieCoefficient.value = 0.008 - 0.006 * k;
+    u.mieDirectionalG.value = 0.85 - 0.6 * k;
+    (this.stars.material as THREE.PointsMaterial).opacity *= 1 - k;
   }
 }

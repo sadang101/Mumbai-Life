@@ -3,6 +3,10 @@ import {
   ACCOUNTS,
   DEFAULT_RATE,
   INTERACTION_BY_ID,
+  PROPOSE_BOND,
+  PROPOSE_TRUST,
+  RING_ITEMS,
+  trustOf,
   normalizeShared,
   stageIndex,
   type SharedState,
@@ -53,6 +57,8 @@ export class World {
   shared: SharedState;
   /** Last game minute each interaction gave bond, so spamming hugs doesn't max it out. */
   private bondCooldown = new Map<string, number>();
+  /** Game minute before which a declined proposer may ask again. */
+  private proposeWait = new Map<string, number>();
   /** Server modules (market, NPC memory, crime) and the event bus they share (ARCHITECTURE.md §4). */
   readonly bus = new EventBus();
   readonly modules = new ModuleRegistry();
@@ -93,6 +99,7 @@ export class World {
         emit: (e) => this.bus.emit(e),
         shopRefuses: (pid, shop) => this.systems?.shopRefuses(pid, shop) ?? null,
         priceFactor: (pid, shop) => this.systems?.priceFactor(pid, shop) ?? 1,
+        jobBonus: (pid, job) => this.systems?.jobBonus(pid, job) ?? 0,
         condView: (pid) => this.systems?.memory.view(pid) ?? null,
       },
       this.places,
@@ -120,7 +127,11 @@ export class World {
   /** Sarang steps off at Dadar; Anna's train from Kochi pulls into CSMT. */
   private freshSave(id: string) {
     const csmt = this.places.get('csmt_platform');
-    const spawn: Vec3 = id === 'anna' && csmt ? [csmt.x, (csmt.y ?? 0) + 0.5, csmt.z] : ([...this.places.spawn] as Vec3);
+    // Sarang steps out of Dadar station onto the pavement beside Chotu's spot. The map's raw spawn point
+    // is in the middle of a carriageway: a new player began the game standing in traffic.
+    const exit = this.places.get('chotu_spot');
+    const street: Vec3 = exit ? [exit.x - 1.2, (exit.y ?? 0) + 0.5, exit.z - 1.2] : ([...this.places.spawn] as Vec3);
+    const spawn: Vec3 = id === 'anna' && csmt ? [csmt.x, (csmt.y ?? 0) + 0.5, csmt.z] : street;
     const s = newSave(id, spawn);
     if (id !== 'anna' || !csmt) s.flags.arrived = true;
     return s;
@@ -139,7 +150,8 @@ export class World {
 
   partnerView(id: string): PartnerView {
     const p = this.players[id];
-    return { id, sleeping: p.sleeping, quests: p.quests, flags: p.flags };
+    const pets = (p.pets ?? []).filter((x) => x.at === 'with_you' && x.walker === id).map((x) => ({ id: x.id, kind: x.kind, name: x.name }));
+    return { id, sleeping: p.sleeping, quests: p.quests, flags: p.flags, pets };
   }
 
   join(id: string, socket: WebSocket) {
@@ -214,6 +226,9 @@ export class World {
         }
         send(session.socket, { t: 'ack', id: msg.id, ok: r.ok, msg: r.msg });
         this.flushPlayer(id);
+        // An action can change the partner's save too (a shared chapter advancing for both). Send theirs now as
+        // well, so their Diary and tracker change with the "Completed" notice, not up to a second after it.
+        for (const other of [...this.dirtyPlayers]) this.flushPlayer(other);
         this.updateSleepRate();
         break;
       }
@@ -262,6 +277,7 @@ export class World {
         if (msg.op === 'end' && this.link && (this.link.leader === id || this.link.follower === id)) this.endLink();
         break;
       case 'market_history':
+      case 'wedding_guests':
         this.modules.message(id, msg);
         break;
       case 'sync':
@@ -287,6 +303,12 @@ export class World {
     if (op === 'ask') {
       if (stageIndex(this.shared.stage) < stageIndex(def.stage)) return this.sendTo(id, { t: 'notify', text: 'Not at that stage of your relationship yet.', kind: 'info' });
       if (kind === 'askout' && this.shared.bond < 60) return this.sendTo(id, { t: 'notify', text: 'Spend more time together first.', kind: 'info' });
+      if (kind === 'propose') {
+        if (!RING_ITEMS.some((r) => (me.inventory[r] ?? 0) > 0)) return this.sendTo(id, { t: 'notify', text: 'You need a ring first. The jewellers at Phoenix Pallazo have them.', kind: 'info' });
+        if (this.shared.bond < PROPOSE_BOND) return this.sendTo(id, { t: 'notify', text: `Not yet. Your bond is ${Math.round(this.shared.bond)}/${PROPOSE_BOND}; spend more time together first.`, kind: 'info' });
+        if (trustOf(this.shared, id) < PROPOSE_TRUST) return this.sendTo(id, { t: 'notify', text: 'Not while things are like this between you. Talk it out first; trust has to come back.', kind: 'info' });
+        if (this.clock.gameMinutes < (this.proposeWait.get(id) ?? 0)) return this.sendTo(id, { t: 'notify', text: 'Give it a little time before asking again.', kind: 'info' });
+      }
       if (!def.ask) return this.playEmote(id, kind);
       if (!near) return this.sendTo(id, { t: 'notify', text: 'Get closer first.', kind: 'info' });
       this.sendTo(partner, { t: 'emote', from: id, op: 'ask', kind });
@@ -302,6 +324,8 @@ export class World {
       }
       this.playEmote(partner, kind);
     } else if (op === 'decline') {
+      // "Not yet" to a proposal costs nothing, but the question waits a game day (RELATIONSHIP.md).
+      if (kind === 'propose') this.proposeWait.set(partner, this.clock.gameMinutes + 1440);
       this.sendTo(partner, { t: 'emote', from: id, op: 'decline', kind });
     }
   }
@@ -311,6 +335,8 @@ export class World {
     const p = this.players[initiator];
     if (animate) this.broadcast({ t: 'emote', from: initiator, op: 'play', kind, at: { p: p.position, r: p.yaw } });
     const gm = this.clock.gameMinutes;
+    // Anything the two of you do together resets the "quiet days" count behind bond fading (dates.ts).
+    if (def.ask) this.shared.lastTogetherDay = Math.floor(gm / 1440);
     if (def.bond > 0 && gm - (this.bondCooldown.get(kind) ?? -1e9) > 60) {
       this.bondCooldown.set(kind, gm);
       this.shared.bond = Math.min(100, this.shared.bond + def.bond);
@@ -318,12 +344,33 @@ export class World {
       // Bond alone carries you to close friends; dating needs asking out, engagement needs a ring.
       if (this.shared.stage === 'strangers' && this.shared.bond >= 10) this.shared.stage = 'friends';
       if (this.shared.stage === 'friends' && this.shared.bond >= 40) this.shared.stage = 'close';
-      if (kind === 'askout' && this.shared.stage === 'close') {
-        this.shared.stage = 'dating';
-        for (const a of ACCOUNTS) this.sendTo(a.id, { t: 'notify', text: '💞 Sarang and Anna are now dating!', kind: 'quest' });
-      }
       fields.push('stage');
       this.pushShared(fields);
+    }
+    // Stage changes happen on yes, whether or not the bond cooldown allowed a bond gain.
+    if (kind === 'askout' && this.shared.stage === 'close') {
+      this.shared.stage = 'dating';
+      this.pushShared(['stage']);
+      for (const a of ACCOUNTS) this.sendTo(a.id, { t: 'notify', text: '💞 Sarang and Anna are now dating!', kind: 'quest' });
+    }
+    if (kind === 'propose' && this.shared.stage === 'dating') {
+      const asker = this.players[initiator], partner = this.players[this.partnerOf(initiator)];
+      const ring = RING_ITEMS.find((r) => (asker.inventory[r] ?? 0) > 0);
+      if (!ring) return;
+      // The ring changes hands.
+      if ((asker.inventory[ring] -= 1) <= 0) delete asker.inventory[ring];
+      partner.inventory[ring] = (partner.inventory[ring] ?? 0) + 1;
+      const day = Math.floor(this.clock.gameMinutes / 1440) + 1;
+      for (const s of [asker, partner]) {
+        s.flags.engaged = true;
+        s.flags.engaged_day = day;
+        s.needs.mood = 100;
+        this.dirtyPlayers.add(s.id);
+      }
+      this.shared.stage = 'engaged';
+      this.pushShared(['stage']);
+      for (const a of ACCOUNTS) this.sendTo(a.id, { t: 'notify', text: `💍 ${asker.id === 'sarang' ? 'Sarang' : 'Anna'} proposed, and the answer was yes! Sarang and Anna are engaged.`, kind: 'quest' });
+      this.bus.emit({ k: 'interaction', who: asker.id, partner: partner.id, kind: 'propose' });
     }
   }
 

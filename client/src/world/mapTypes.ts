@@ -13,6 +13,8 @@ export interface ChunkData {
   cx: number;
   cz: number;
   roads: RoadData[];
+  /** Junction patches, compact (client/src/world/junctions.ts decodeJunction). Older maps have none. */
+  junctions?: number[][];
   rails: RailData[];
   platforms: PlatformData[];
   buildings: BuildingData[];

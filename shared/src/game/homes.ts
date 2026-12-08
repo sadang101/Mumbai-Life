@@ -3,6 +3,8 @@
  * home loan, auto-debited rent and EMIs, eviction and repossession. Prices follow ECONOMY.md (scaled
  * for the game). The server generates listings and owns every payment (PRINCIPLES.md E9).
  */
+import type { Placed } from './furniture.ts';
+
 export type HomeKind = '1rk' | '1bhk' | '2bhk' | '3bhk';
 
 export const HOME_KIND_NAMES: Record<HomeKind, string> = { '1rk': '1 RK', '1bhk': '1 BHK', '2bhk': '2 BHK', '3bhk': '3 BHK' };
@@ -19,6 +21,12 @@ export const HOME_AREAS: { hood: string; rent: number; price: number; sea?: bool
   { hood: 'Churchgate', rent: 25_000, price: 5_500_000, sea: true },
   { hood: 'Lower Parel', rent: 20_000, price: 4_500_000, sea: true },
   { hood: 'Mahim Junction', rent: 13_000, price: 2_600_000, sea: true },
+  // The suburbs (full-city map, Dec 2026): appended so the older listings keep their names.
+  { hood: 'Chembur', rent: 13_000, price: 2_700_000 },
+  { hood: 'Goregaon', rent: 14_000, price: 2_900_000 },
+  { hood: 'Malad', rent: 13_000, price: 2_600_000 },
+  { hood: 'Borivali', rent: 13_000, price: 2_600_000 },
+  { hood: 'Mulund', rent: 12_000, price: 2_400_000 },
 ];
 
 const SIZE: Record<HomeKind, number> = { '1rk': 0.6, '1bhk': 1, '2bhk': 1.7, '3bhk': 2.8 };
@@ -69,6 +77,8 @@ export interface OwnedHome {
   missed: number;
   /** Shared by both players (paid from the joint account). */
   joint?: boolean;
+  /** Furniture standing in the flat (PHASE5 5C). */
+  furniture?: Placed[];
 }
 
 /** The flat interior, far off the map (one template for now; PHASE5 5C). */

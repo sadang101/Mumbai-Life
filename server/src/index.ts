@@ -3,14 +3,14 @@ import { WebSocketServer } from 'ws';
 import { ACCOUNTS, NET_SEND_HZ, registerDevQuests, type ClientMsg } from '@ml/shared';
 import { loadAccounts, verifyPasscode } from './accounts.ts';
 import { config } from './config.ts';
-import { JsonFileStore } from './store.ts';
+import { openStore } from './store.ts';
 import { serveStatic } from './static.ts';
 import { World, send } from './world.ts';
 
 // Dev-only test quests for the quest-engine features (MISSIONS.md), never in production.
 if (!config.production) registerDevQuests();
 const accounts = loadAccounts();
-const world = new World(new JsonFileStore());
+const world = new World(openStore());
 
 // ---------------------------------------------------------------- static client (production, compressed: static.ts)
 const server = http.createServer((req, res) => {
@@ -28,7 +28,9 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 const failedLogins = new Map<string, { count: number; until: number }>();
 
 wss.on('connection', (socket, req) => {
-  const ip = req.socket.remoteAddress ?? '?';
+  // The last entry is the one our proxy added; earlier ones are whatever the client sent.
+  const fwd = config.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop()!.trim() : '';
+  const ip = fwd || req.socket.remoteAddress || '?';
   let playerId: string | null = null;
   const authTimer = setTimeout(() => !playerId && socket.close(), 15_000);
 
@@ -39,6 +41,8 @@ wss.on('connection', (socket, req) => {
     } catch {
       return send(socket, { t: 'error', code: 'bad_msg', message: 'Invalid message' });
     }
+    // Valid JSON is not yet a message: `null` or a number here used to crash the whole server.
+    if (!msg || typeof msg !== 'object') return send(socket, { t: 'error', code: 'bad_msg', message: 'Invalid message' });
 
     if (!playerId) {
       if (msg.t !== 'auth') return;
@@ -60,7 +64,11 @@ wss.on('connection', (socket, req) => {
       world.join(name, socket);
       return;
     }
-    world.handle(playerId, msg);
+    try {
+      world.handle(playerId, msg);
+    } catch (e) {
+      console.error('[server] message failed', playerId, (msg as { t?: unknown }).t, e);
+    }
   });
 
   socket.on('close', () => {
@@ -73,7 +81,11 @@ wss.on('connection', (socket, req) => {
 let last = Date.now();
 setInterval(() => {
   const now = Date.now();
-  world.tick(now - last);
+  try {
+    world.tick(now - last);
+  } catch (e) {
+    console.error('[server] tick failed', e);
+  }
   last = now;
 }, 1000 / NET_SEND_HZ);
 setInterval(() => world.autosave(), config.autosaveMs);
@@ -84,9 +96,15 @@ function shutdown() {
   process.exit(0);
 }
 process.on('SIGINT', shutdown);
+// Anything else that slips through: save what we have, then exit so systemd/Docker restarts a clean process.
+process.on('uncaughtException', (e) => {
+  console.error('[server] uncaught', e);
+  try { world.persist(); } catch (err) { console.error('[server] save after crash failed', err); }
+  process.exit(1);
+});
 process.on('SIGTERM', shutdown);
 
-server.listen(config.port, () => {
+server.listen(config.port, config.host, () => {
   console.log(`[server] Mumbai Life server on http://localhost:${config.port}  (ws: /ws)`);
   console.log(`[server] world ${config.worldAlwaysRunning ? 'always running' : 'pauses when nobody is online'}`);
 });

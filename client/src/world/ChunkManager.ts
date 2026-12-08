@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Physics } from '../engine/Physics.ts';
-import { buildChunk, type BuildingIndex, type BuildOptions } from './builders.ts';
+import { balconyClimb, buildChunk, type BuildingIndex, type BuildOptions } from './builders.ts';
 import type { ChunkData, Manifest } from './mapTypes.ts';
 import type { Materials } from './materials.ts';
 
@@ -10,6 +10,7 @@ interface LoadedChunk {
   group: THREE.Group;
   body: RAPIER.RigidBody | null;
   buildings: BuildingIndex;
+  balconies: number[];
 }
 
 /**
@@ -61,6 +62,19 @@ export class ChunkManager {
       }
     }
     return false;
+  }
+
+  /** The climb onto or off a balcony from feet at (x, y, z) facing `yaw` (builders.ts balconyClimb), or null. */
+  balconyClimb(x: number, y: number, z: number, yaw: number) {
+    // A balcony is filed under its building's chunk, so look in the neighbours too
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const c = this.loaded.get(`${Math.floor(x / this.size) + dx}_${Math.floor(z / this.size) + dz}`);
+        const path = c && balconyClimb(c.balconies, x, y, z, yaw);
+        if (path) return path;
+      }
+    }
+    return null;
   }
 
   private wanted(x: number, z: number) {
@@ -128,9 +142,12 @@ export class ChunkManager {
       } else body = ground;
     }
     this.root.add(built.group);
-    this.loaded.set(key, { key, group: built.group, body, buildings: built.buildings });
+    this.loaded.set(key, { key, group: built.group, body, buildings: built.buildings, balconies: built.balconies });
     return true;
   }
+
+  /** How far to draw, as a share of the full distance (Game lowers it on a slow device). */
+  view = 1;
 
   update(x: number, z: number) {
     const list = this.wanted(x, z);
@@ -147,11 +164,13 @@ export class ChunkManager {
       if (Math.hypot((cx + 0.5) * s - x, (cz + 0.5) * s - z) > R * s) this.unload(c);
     }
     for (const key of this.ready.keys()) if (!want.has(key)) this.ready.delete(key);
-    // Small props (trees, lamps, tanks, hoardings) only render on nearby chunks.
-    const detailDist = this.opts.detailDistance;
+    // Small props (trees, lamps, tanks, hoardings) only render on nearby chunks; whole chunks beyond the view distance not at all.
+    const detailDist = this.opts.detailDistance * this.view;
+    const drawDist = (this.opts.radius + 0.5) * s * this.view + s * 0.71;
     for (const [key, c] of this.loaded) {
       const [cx, cz] = key.split('_').map(Number);
       const d = Math.hypot((cx + 0.5) * s - x, (cz + 0.5) * s - z);
+      c.group.visible = d < drawDist;
       const det = c.group.userData.detail as THREE.Group | undefined;
       if (det) det.visible = d < detailDist;
     }

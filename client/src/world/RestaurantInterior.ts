@@ -20,6 +20,8 @@ export class RestaurantInterior {
     wood: new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.55 }),
     top: new THREE.MeshStandardMaterial({ color: 0xe8e2d6, roughness: 0.35 }),
     steel: new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.25, metalness: 0.85 }),
+    /** Frosted glass of the street door, lit as if by daylight outside. */
+    door: new THREE.MeshStandardMaterial({ color: 0xdfe9ee, emissive: 0xd6e8f2, emissiveIntensity: 0.6, roughness: 0.35 }),
     light: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4dc, emissiveIntensity: 2.2 }),
     plant: new THREE.MeshStandardMaterial({ color: 0x3f7d3a, roughness: 0.8 }),
     pot: new THREE.MeshStandardMaterial({ color: 0x9c5b34, roughness: 0.8 }),
@@ -58,6 +60,12 @@ export class RestaurantInterior {
     box(-H + seg / 2, 2, H, seg, 4, 0.3, this.mats.wall);
     box(H - seg / 2, 2, H, seg, 4, 0.3, this.mats.wall);
     box(0, 3.5, H, gap, 1, 0.3, this.mats.wall, false);
+    // Street door: frosted glass double doors. Solid, because the room is built far off the map: an
+    // open doorway showed the sea and let you walk out and fall.
+    box(0, 1.5, H + 0.05, gap, 3, 0.08, this.mats.door);
+    box(0, 1.5, H, 0.08, 3, 0.16, this.mats.steel, false);
+    box(0, 3.02, H, gap, 0.08, 0.16, this.mats.steel, false);
+    for (const x of [-0.14, 0.14]) box(x, 1.15, H - 0.08, 0.04, 0.5, 0.04, this.mats.steel, false);
     // Tables and chairs
     for (const t of DINING_TABLES) {
       box(t.x, 0.76, t.z, 1.6, 0.06, 1.0, this.mats.top, false, 0.03);

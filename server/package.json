@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "passcode": "tsx src/tools/setPasscode.ts"
+    "passcode": "tsx src/tools/setPasscode.ts",
+    "backup": "tsx src/tools/backup.ts",
+    "backup:list": "tsx src/tools/backup.ts --list",
+    "restore": "tsx src/tools/restore.ts",
+    "test": "tsx --test src/store.test.ts src/rail.test.ts"
   },
   "dependencies": {
     "@ml/shared": "*",

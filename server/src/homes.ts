@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  HOME_AREAS, HOME_MONTH_DAYS, LOAN_MAX, RENT_DEPOSIT_MONTHS, emi, homePrices, toGameTime,
+  FURNITURE_BY_ID, FURNITURE_LIMIT, HOME_AREAS, HOME_MONTH_DAYS, canPlace, inFlat, LOAN_MAX, RENT_DEPOSIT_MONTHS, emi, homePrices, toGameTime,
   type ActionReq, type HomeKind, type HomeListing, type OwnedHome, type PlayerSave,
 } from '@ml/shared';
 import { config } from './config.ts';
@@ -9,7 +9,14 @@ import type { GameEvent } from './events.ts';
 import type { ModuleHost, Result, ServerModule } from './modules.ts';
 
 const fail = (msg: string): Result => ({ ok: false, msg });
-const SOCIETIES = ['Sai Krupa CHS', 'Shanti Kunj', 'Gokul Dham', 'Om Sai Apartments', 'Laxmi Niwas', 'Sea Breeze', 'Prabhat Towers', 'Silver Oak CHS', 'Krishna Kamal', 'Vrindavan Heights', 'Gulmohar Apartments', 'Sagar Darshan'];
+const SOCIETIES = [
+  'Sai Krupa CHS', 'Shanti Kunj', 'Gokul Dham', 'Om Sai Apartments', 'Laxmi Niwas', 'Sea Breeze', 'Prabhat Towers', 'Silver Oak CHS',
+  'Krishna Kamal', 'Vrindavan Heights', 'Gulmohar Apartments', 'Sagar Darshan', 'Ganesh Prasad', 'Mangal Murti CHS', 'Parijat Bhavan',
+  'Anand Vihar', 'Neelkanth Towers', 'Shree Ram Niwas', 'Ashiana', 'Kamdhenu CHS', 'Tulsi Building', 'Rajhans Apartments', 'Sunflower CHS',
+  'Jai Hind Society', 'Mahavir Darshan', 'Ocean View', 'Ruby Mansion', 'Navjivan Society', 'Yashodhan', 'Swapna Nagari', 'Dev Ashish',
+  'Morya Residency', 'Kailash Parbat', 'Nirmal Niketan', 'Usha Kiran', 'Vasant Vihar CHS', 'Saraswati Sadan', 'Akash Deep', 'Pushpanjali',
+  'Hilltop Heights',
+];
 const KINDS: HomeKind[] = ['1rk', '1bhk', '1bhk', '2bhk'];
 
 function hash(n: number) {
@@ -37,6 +44,16 @@ export class HomesModule implements ServerModule {
     const mapDir = path.resolve(config.clientDist, '..', 'public', 'map');
     const dir = fs.existsSync(path.join(mapDir, 'chunks')) ? mapDir : path.join(config.clientDist, 'map');
     const size = 250;
+    // Every listing gets a distinct name (generated society names otherwise repeat across areas).
+    const used = new Set<string>();
+    const uniqueName = (base: string, start: number, hood: string) => {
+      if (!used.has(base)) return base;
+      for (let k = 1; k < SOCIETIES.length; k++) {
+        const n = SOCIETIES[(start + k) % SOCIETIES.length];
+        if (!used.has(n)) return n;
+      }
+      return `${base}, ${hood}`;
+    };
     for (const area of HOME_AREAS) {
       const st = this.host.places.stations.find((s) => s.n === area.hood);
       if (!st) continue;
@@ -59,8 +76,12 @@ export class HomesModule implements ServerModule {
         const door = doorOf(b.p, st.x, st.z);
         const l: HomeListing = {
           id: `home_${b.id}`, hood: area.hood, kind, floor, sea, rent, price, x: door[0], z: door[1],
-          name: b.n && !/mandir|temple|school|hospital|station|church|masjid|mall|market|hotel|office|bank|plaza|college|cinema|theatre|police/i.test(b.n) ? b.n : SOCIETIES[hash(b.id) % SOCIETIES.length],
+          name: uniqueName(
+            b.n && !/mandir|temple|school|hospital|station|church|masjid|mall|market|hotel|office|bank|plaza|college|cinema|theatre|police/i.test(b.n) ? b.n : SOCIETIES[hash(b.id) % SOCIETIES.length],
+            hash(b.id) % SOCIETIES.length, area.hood,
+          ),
         };
+        used.add(l.name);
         this.listings.push(l);
         this.byId.set(l.id, l);
       });
@@ -142,6 +163,8 @@ export class HomesModule implements ServerModule {
       case 'home_rent': return this.rent(s, a.id, a.from === 'joint');
       case 'home_buy': return this.buy(s, a.id, a.from === 'joint', a.years);
       case 'home_pay': return this.payNow(s, a.id);
+      case 'buy_furniture': return this.buyFurniture(s, a.item, a.qty, a.from === 'joint');
+      case 'furnish': return this.furnish(s, a.home, a.op, a.item, a.uid, a.x, a.z, a.rot);
       case 'set_home': {
         if (a.id !== 'chawl' && !this.homesOf(s).some((h) => h.id === a.id)) return fail('Not your home.');
         if (a.id === 'chawl') delete s.flags.home_id;
@@ -150,6 +173,57 @@ export class HomesModule implements ServerModule {
       }
     }
     return undefined;
+  }
+
+  // ---------------------------------------------------------------- furniture (build mode)
+  private buyFurniture(s: PlayerSave, item: string, qty: number, joint: boolean): Result {
+    const def = FURNITURE_BY_ID[item];
+    if (!def) return fail('Not sold here.');
+    qty = Math.max(1, Math.min(10, Math.floor(qty) || 1));
+    const total = def.price * qty;
+    if (!this.debit(s, joint, total, `${def.name}${qty > 1 ? ` ×${qty}` : ''}`)) return fail(`That costs ₹${total.toLocaleString('en-IN')}.`);
+    s.furnitureStorage[item] = (s.furnitureStorage[item] ?? 0) + qty;
+    this.host.emit({ k: 'bought', who: s.id, item, shop: 'furniture', price: total });
+    return { ok: true, msg: `${def.name} is in your storage. Press B inside your flat to place it.` };
+  }
+
+  private furnish(s: PlayerSave, homeId: string, op: 'place' | 'move' | 'store', item?: string, uid?: string, x = 0, z = 0, rot = 0): Result {
+    const home = this.homesOf(s).find((h) => h.id === homeId);
+    if (!home) return fail('Not your home.');
+    // You can only rearrange a flat from inside one.
+    if (!inFlat(s.position[0], s.position[2])) return fail('Go inside the flat first.');
+    const layout = (home.furniture ??= []);
+    let msg = '';
+    if (op === 'place') {
+      const def = item ? FURNITURE_BY_ID[item] : undefined;
+      if (!def) return fail('Unknown item.');
+      if ((s.furnitureStorage[def.id] ?? 0) < 1) return fail("It isn't in your storage.");
+      if (layout.length >= FURNITURE_LIMIT) return fail('The flat is full.');
+      const c = canPlace(def, x, z, rot, layout);
+      if (!c.ok) return fail(c.why ?? 'Not there.');
+      s.furnitureStorage[def.id]--;
+      if (s.furnitureStorage[def.id] <= 0) delete s.furnitureStorage[def.id];
+      layout.push({ uid: `f${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`, item: def.id, x, z, rot });
+      msg = `${def.name} placed.`;
+    } else {
+      const i = layout.findIndex((p) => p.uid === uid);
+      if (i < 0) return fail('No such piece.');
+      const p = layout[i];
+      const def = FURNITURE_BY_ID[p.item];
+      if (op === 'store') {
+        layout.splice(i, 1);
+        s.furnitureStorage[p.item] = (s.furnitureStorage[p.item] ?? 0) + 1;
+        msg = `${def?.name ?? 'It'} is back in storage.`;
+      } else {
+        const c = canPlace(def, x, z, rot, layout.filter((o) => o.uid !== uid));
+        if (!c.ok) return fail(c.why ?? 'Not there.');
+        p.x = x; p.z = z; p.rot = rot;
+      }
+    }
+    // Joint homes live in shared state, which reaches both players at once (live decorating).
+    if (home.joint) this.host.sharedChanged(['homes']);
+    this.host.dirty(s.id);
+    return { ok: true, msg: msg || undefined };
   }
 
   private rent(s: PlayerSave, id: string, joint: boolean): Result {

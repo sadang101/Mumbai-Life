@@ -15,10 +15,15 @@ export class CameraRig {
 
   constructor(readonly camera: THREE.PerspectiveCamera, private physics: Physics) {}
 
+  /** Player settings (menu): how fast the view turns, and whether pushing up looks down. */
+  lookSpeed = 1;
+  invertY = false;
+
   /** dx/dy: look delta in pixels. */
   look(dx: number, dy: number, sensitivity = 0.0025) {
+    sensitivity *= this.lookSpeed;
     this.yaw -= dx * sensitivity;
-    this.pitch += dy * sensitivity * (this.mode === 'first' ? -1 : 1);
+    this.pitch += dy * sensitivity * (this.mode === 'first' ? -1 : 1) * (this.invertY ? -1 : 1);
     if (this.mode === 'first') this.pitch = THREE.MathUtils.clamp(this.pitch, -1.35, 1.35);
     else this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 1.35);
   }
@@ -32,7 +37,17 @@ export class CameraRig {
     this.pitch = this.mode === 'first' ? 0 : 0.25;
   }
 
-  update(dt: number, target: THREE.Vector3, eyeHeight: number, exclude: RAPIER.Collider) {
+  /** Moves the camera with a moving floor (a train), so smoothing doesn't leave it behind. */
+  shift(dx: number, dy: number, dz: number) {
+    this.focus.x += dx; this.focus.y += dy; this.focus.z += dz;
+    this.current.x += dx; this.current.y += dy; this.current.z += dz;
+  }
+
+  /**
+   * `limit`, when given: the farthest the camera may sit from `origin` along `dir` (keeps it inside a
+   * train car, whose walls have no collider).
+   */
+  update(dt: number, target: THREE.Vector3, eyeHeight: number, exclude: RAPIER.Collider, limit?: (origin: THREE.Vector3, dir: THREE.Vector3) => number) {
     if (this.mode === 'first') {
       this.camera.position.set(target.x, target.y + eyeHeight, target.z);
       // Look direction: forward = (sin yaw, 0, cos yaw), pitch up = positive
@@ -56,7 +71,7 @@ export class CameraRig {
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const origin = this.focus.clone().addScaledVector(right, 0.35);
     const hit = this.physics.castRay(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, this.distance + 0.3, exclude);
-    const dist = Math.max(0.6, Math.min(this.distance, hit - 0.3));
+    const dist = Math.max(0.6, Math.min(this.distance, hit - 0.3, limit ? limit(origin, dir) : Infinity));
     const desired = origin.clone().addScaledVector(dir, dist);
     // Snap in quickly when blocked, ease out when free
     if (dist < this.current.distanceTo(origin)) this.current.copy(desired);

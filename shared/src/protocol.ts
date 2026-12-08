@@ -10,10 +10,12 @@ import type { MemEffect, RepState } from './game/memory.ts';
 import type { TextThread } from './story/texts.ts';
 import type { DiningState } from './game/dining.ts';
 import type { OwnedHome } from './game/homes.ts';
+import type { ZappyOrder } from './game/zappy.ts';
+import type { PartnerPet, Pet } from './game/pets.ts';
 import type { SystemsAction, SystemsClientMsg, SystemsServerMsg } from './game/systems.ts';
 
 export type Vec3 = [number, number, number];
-export type AnimState = 'idle' | 'walk' | 'run' | 'jump' | 'fall';
+export type AnimState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'climb';
 export type ViewMode = 'third' | 'first';
 
 export interface JobState {
@@ -98,6 +100,14 @@ export interface PlayerSave {
   dining: DiningState | null;
   /** Flats you rent or own on your own (joint ones are in SharedState.homes). */
   homes: OwnedHome[];
+  /** Furniture bought but not placed, by item id. */
+  furnitureStorage: Record<string, number>;
+  /** Zappy Eats orders you placed that haven't been collected yet. */
+  orders: ZappyOrder[];
+  /** Pets you own alone (shared ones are in SharedState.pets). */
+  pets: Pet[];
+  /** Game days you fed the stray near the chawl. */
+  strayFed: number[];
   createdAt: number;
   lastSeen: number;
 }
@@ -201,4 +211,6 @@ export interface PartnerView {
   sleeping: boolean;
   quests: Record<string, QuestProgress>;
   flags: Record<string, FlagValue>;
+  /** Your partner's own pets that are out with them right now (shared pets are in SharedState). */
+  pets?: PartnerPet[];
 }

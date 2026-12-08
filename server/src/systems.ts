@@ -6,8 +6,14 @@ import { MemoryModule } from './memory.ts';
 import { CrimeModule } from './crime.ts';
 import { DiningModule } from './dining.ts';
 import { HomesModule } from './homes.ts';
+import { MallModule } from './mall.ts';
+import { ZappyModule } from './zappy.ts';
+import { PetsModule } from './pets.ts';
+import { WeddingModule } from './wedding.ts';
+import { ComfortModule } from './comfort.ts';
 import { CityEventsModule } from './cityEvents.ts';
 import { DatesModule } from './dates.ts';
+import { TrustModule } from './trust.ts';
 import { ModuleRegistry, type ModuleHost } from './modules.ts';
 import type { Places } from './places.ts';
 
@@ -58,14 +64,21 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
     txn: (s, text, amount, acct) => w.life.txn(s, text, amount, acct),
     jointTxn: (by, text, amount) => w.life.jointTxn(by, text, amount),
     questEvent: (pid, kind, value) => w.life.questEvent(pid, kind, value),
+    trustOf: (pid, npc) => memory.trustOf(pid, npc),
   };
   const market = w.modules.add(new MarketModule(host, saved?.market));
   const memory = w.modules.add(new MemoryModule(host, saved?.npcs));
   const cityEvents = w.modules.add(new CityEventsModule(host));
   w.modules.add(new DatesModule(host));
+  const trust = w.modules.add(new TrustModule(host));
   const crime = w.modules.add(new CrimeModule(host));
   w.modules.add(new DiningModule(host, (s, kind) => crime.commit(s, kind)));
   const homes = w.modules.add(new HomesModule(host));
+  w.modules.add(new MallModule(host));
+  w.modules.add(new ZappyModule(host));
+  w.modules.add(new PetsModule(host));
+  w.modules.add(new WeddingModule(host));
+  const comfort = w.modules.add(new ComfortModule(host, homes));
   // Handing an item to the partner standing next to you (SPRINT_STREETS §3).
   w.modules.add({
     handle(s, a) {
@@ -73,7 +86,8 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
       const to = w.partnerOf(s.id);
       const other = w.players[to];
       const qty = Math.max(1, Math.min(20, Math.floor(a.qty) || 1));
-      const item = ITEMS[a.item];
+      // hasOwn: an item id such as "constructor" must not find Object's own members.
+      const item = Object.hasOwn(ITEMS, a.item) ? ITEMS[a.item] : undefined;
       if (!item) return { ok: false, msg: 'Unknown item' };
       if (!w.online(to)) return { ok: false, msg: 'They are not here.' };
       const [x0, , z0] = s.position, [x1, , z1] = other.position;
@@ -86,7 +100,7 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
       w.broadcast({ t: 'give', from: s.id, to, item: a.item, qty });
       const name = (id: string) => (id === 'sarang' ? 'Sarang' : 'Anna');
       w.notify(to, `${name(s.id)} gave you ${item.icon} ${item.name}${qty > 1 ? ` ×${qty}` : ''}`, 'info');
-      host.emit({ k: 'interaction', who: s.id, partner: to, kind: 'give' });
+      host.emit({ k: 'interaction', who: s.id, partner: to, kind: 'give', item: a.item });
       return { ok: true, msg: `You gave ${name(to)} ${item.name}${qty > 1 ? ` ×${qty}` : ''}.` };
     },
   });
@@ -103,6 +117,10 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
     },
     priceFactor(pid: string, shop: string): number {
       return memory.priceFactor(pid, shop);
+    },
+    /** Furniture at home (a desk) can raise job pay (comfort.ts). */
+    jobBonus(pid: string, job: string): number {
+      return comfort.jobBonus(pid, job);
     },
     save(): SystemsSave {
       return { market: market.state, npcs: memory.state };
@@ -137,6 +155,7 @@ export function createSystems(w: SystemsWorld, saved: SystemsSave | null | undef
         return true;
       }
       if (crime.dev(id, cmd, a)) return true;
+      if (trust.dev(id, cmd, a, b)) return true;
       if (cmd === 'rep') {
         w.notify(id, memory.describeRep(id), 'info');
         return true;

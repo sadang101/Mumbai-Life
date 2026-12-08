@@ -2,7 +2,7 @@
 
 export type CrimeKind =
   | 'ticketless' | 'shoplift' | 'pickpocket' | 'assault' | 'smuggling' | 'betting' | 'fencing'
-  | 'laundering' | 'big_job' | 'insider_trading' | 'bribery' | 'resisting' | 'framed' | 'dine_and_dash';
+  | 'laundering' | 'big_job' | 'insider_trading' | 'bribery' | 'resisting' | 'framed' | 'dine_and_dash' | 'raid';
 
 export interface CrimeDef {
   name: string;
@@ -27,6 +27,7 @@ export const CRIMES: Record<CrimeKind, CrimeDef> = {
   resisting: { name: 'Resisting arrest', severity: 1, wanted: 1 },
   dine_and_dash: { name: 'Leaving without paying', severity: 1, wanted: 1 },
   framed: { name: 'Possession of stolen phones', severity: 3, wanted: 3 },
+  raid: { name: 'Found with proceeds of crime (raid)', severity: 3, wanted: 5 },
 };
 
 export interface JailTerm {
@@ -111,12 +112,16 @@ export function normalizeCrime(c: Partial<CrimeState> | undefined): CrimeState {
 
 /** Stars decay one per this many game minutes out of police sight. */
 export const WANTED_DECAY_MIN = 120;
+/** The Crime Branch raid on your home at five stars: seconds of warning at the door (CRIME_JAIL.md). */
+export const RAID_WARNING_SECONDS = 20;
+/** At four and five stars the wanted level still fades, but this many times slower. */
+export const HIGH_STAR_DECAY_FACTOR = 2;
 export const HAWALA_CUT = 0.25;
 export const BRIBE_PER_STAR = 500;
 export const VISITOR_PASS = 50;
 export const LEGAL_AID_FEE = 2000;
 export const JAIL_WAGE = 50;
-export const STORY_BAIL = 150_000;
+export const STORY_BAIL = 25_000;
 /** Visiting hours at Arthur Road. */
 export const VISIT_HOURS: [number, number][] = [[10, 12], [15, 17]];
 

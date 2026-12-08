@@ -3,16 +3,23 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { toGameTime } from '@ml/shared';
 import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
 import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
+import { tintNear, variantOf } from '../characters/crowdTint.ts';
 import { VAT_CLIP, bakeAvatar, type BakedAvatar } from '../characters/VAT.ts';
+import { Ragdoll } from '../characters/Ragdoll.ts';
 import type { Physics } from '../engine/Physics.ts';
 import type { Interactions } from '../game/Interactions.ts';
 import { PAVEMENT_HEIGHT, pavementOffset, pavementWidth, type Lane, type RoadNetwork } from './RoadNetwork.ts';
 
 interface Crossing { x0: number; z0: number; x1: number; z1: number; t: number; len: number }
 
+/** A walk round a junction: points to pass through, and which legs are on a carriageway (a zebra). */
+interface Route { pts: number[]; road: boolean[]; i: number; t: number }
+
 interface Ped {
   id: number;
   avatar: number;
+  /** Clothing colourway (0..2) from a hash of the id: the same person keeps the same colour near and far. */
+  variant: number;
   walking: boolean;
   lane: Lane | null;
   s: number;
@@ -34,6 +41,10 @@ interface Ped {
   alive: boolean;
   /** Walking straight across a junction to the next lane's footpath. */
   cross: Crossing | null;
+  /** Walking round a junction: along the kerb corners, over the zebras (see `ringRoute`). */
+  route: Route | null;
+  /** Knocked down (hit by the player's vehicle): a ragdoll until it lies still, then up and walking again. */
+  down: { doll: Ragdoll; saved: Map<THREE.Bone, [THREE.Vector3, THREE.Quaternion]>; still: number } | null;
   /** Current walking speed after slowing for people ahead (drives the walk animation). */
   cur: number;
   /** Drawn with the decimated mesh (switches with 2 m hysteresis so nobody flickers at the boundary). */
@@ -42,6 +53,10 @@ interface Ped {
   lean: number;
   /** Sideways dodge (metres, + = left of travel), eased towards a target each frame. */
   dodge: number;
+  /** Seconds spent barely moving; a jam is broken up when this grows (see `unjam`). */
+  stuck: number;
+  /** Which side this person overtakes on (+1 left, -1 right), kept while passing so they don't dither. */
+  pass: number;
   /** Seconds until the next look-ahead for walls and height. */
   checkT: number;
   /** Footpath ahead was blocked and we already moved to the other side of this road. */
@@ -65,6 +80,8 @@ export interface CrowdOptions {
 
 const NEAR_DIST = 18;
 const ROAD_Y = 0.04;
+/** Ground probe: start height, and the tallest surface a walker steps up onto (platform slabs are 0.9 m). */
+const STEP_PROBE = 1.6, STEP_MAX = 1.25;
 /** Pedestrians closer than this push apart. */
 const PERSONAL = 0.75;
 /** Kinematic capsules for the nearest people, so the player can't walk through them. */
@@ -101,6 +118,8 @@ export class Crowd {
   private nextId = 1;
   private nearCount = 0;
   private policeAvatar = 'm_police';
+  /** People standing about (not walking), counted each frame so stations don't fill with them. */
+  private standers = 0;
   private spawnTimer = 0;
   private tmp = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -227,18 +246,28 @@ export class Crowd {
     } else q.attention = 4;
   }
 
+  /** Trouble at p (a fight, police jumping out): walkers within r hurry away, people standing about turn and stare. */
+  scatter(p: { x: number; z: number }, r: number) {
+    for (const q of this.peds) {
+      if (q.police || Math.hypot(q.x - p.x, q.z - p.z) > r) continue;
+      this.startle(q.id, q.walking);
+    }
+  }
+
   /** People currently crossing a junction (traffic yields to them). */
   crossing(): THREE.Vector3[] {
     return this.crossers.slice(0, this.crosserCount);
   }
 
   private newPed(init: Partial<Ped> & Pick<Ped, 'x' | 'z'>): Ped {
-    return {
-      id: this.nextId++, avatar: Math.floor(Math.random() * this.baked.length), walking: true, lane: null, s: 0, side: 1, speed: 1.2,
+    const p: Ped = {
+      id: this.nextId++, variant: 0, avatar: Math.floor(Math.random() * this.baked.length), walking: true, lane: null, s: 0, side: 1, speed: 1.2,
       y: ROAD_Y, ty: ROAD_Y, yaw: 0, clip: VAT_CLIP.walk, phase: Math.random() * 10, near: null, attention: 0, police: false, alive: true,
-      cross: null, cur: 0, far: false, lean: 0.35 + Math.random() * 0.45, dodge: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
+      cross: null, route: null, down: null, cur: 0, far: false, lean: 0.12 + Math.random() * 0.76, dodge: 0, stuck: 0, pass: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
       ...init,
     };
+    p.variant = variantOf(p.id);
+    return p;
   }
 
   private crowdedAt(x: number, z: number, r: number) {
@@ -265,7 +294,7 @@ export class Crowd {
     const e = this.roads.edges[near.edge];
     if (e.len < 8) return;
     const fwd = Math.random() < 0.5;
-    const p = this.newPed({ lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s, side: Math.random() < 0.5 ? 1 : -1, speed: 1.0 + Math.random() * 0.5, x: near.x, z: near.z });
+    const p = this.newPed({ lane: { edge: near.edge, fwd }, s: fwd ? near.s : e.len - near.s, side: Math.random() < 0.5 ? 1 : -1, speed: 1.12 + Math.random() * 0.34, x: near.x, z: near.z });
     const pos = { x: 0, z: 0, yaw: 0 };
     if (!this.footpathPoint(p, p.side, p.s, pos)) {
       if (!this.footpathPoint(p, -p.side, p.s, pos)) return;
@@ -289,11 +318,13 @@ export class Crowd {
     const pw = pavementWidth(e.w);
     if (pw < 2) return;
     const side = Math.random() < 0.5 ? 1 : -1;
-    const pos = this.roads.sample({ edge: near.edge, fwd: true }, near.s, side * (e.w / 2 + pw * 0.8));
+    // Right at the back of the footpath (the wall side), so the walking line stays open.
+    const pos = this.roads.sample({ edge: near.edge, fwd: true }, near.s, side * (e.w / 2 + pw - 0.35));
     const x = pos.x, z = pos.z;
     if (Math.hypot(x - focus.x, z - focus.z) < 12 || this.crowdedAt(x, z, 1.6) || this.blocked(x, z, 0.6)) return;
-    const g = this.groundAt(x, z, 1.2);
-    const y = g > 0.1 && g < 0.5 ? g : PAVEMENT_HEIGHT;
+    // Probe from above a station platform (0.9 m): people stood waist-deep in those slabs before.
+    const g = this.groundAt(x, z, STEP_PROBE);
+    const y = g > 0.1 && g < STEP_MAX ? g : PAVEMENT_HEIGHT;
     const pair = Math.random() < 0.35;
     // Face along the street (or each other when chatting)
     const yaw = pos.yaw + (Math.random() < 0.5 ? 0 : Math.PI);
@@ -341,8 +372,18 @@ export class Crowd {
     return p.side * m;
   }
 
+  /** People riding the trains near the player (Trains.passengers): drawn with the same instanced crowd. */
+  passengers: readonly { x: number; y: number; z: number; yaw: number; sit: boolean; seed: number }[] = [];
+
+  /** A circle ordinary walkers are kept out of (a cutscene is being filmed there). Police stay. */
+  keepClear: { x: number; z: number; r: number } | null = null;
+
   update(dt: number, focus: THREE.Vector3, gameMinutes: number, active: boolean) {
     this.clock += dt;
+    if (this.keepClear) {
+      const k = this.keepClear;
+      for (const p of this.peds) if (!p.police && Math.hypot(p.x - k.x, p.z - k.z) < k.r) p.alive = false;
+    }
     for (const b of this.baked) b.uniforms.uTime.value = this.clock;
     if (!this.ready || !active) {
       for (const b of this.batches) b.mesh.count = 0;
@@ -381,13 +422,16 @@ export class Crowd {
     if (this.spawnTimer <= 0 && this.peds.length < target) {
       this.spawnTimer = 0.02;
       const startup = this.peds.length < target * 0.6;
-      if (Math.random() < 0.28) this.spawnStander(focus);
+      if (Math.random() < 0.1 && this.standers < Math.max(4, target * 0.08)) this.spawnStander(focus);
       else this.spawnWalker(focus, startup ? 8 : 60, 150);
       if (Math.random() < 0.02) this.spawnPolice(focus);
     }
     const avoid = this.avoid();
     const pos = this.posTmp;
     this.crosserCount = 0;
+    let standing = 0;
+    for (const p of this.peds) if (!p.walking && !p.police) standing++;
+    this.standers = standing;
     for (const p of this.peds) {
       const d = Math.hypot(p.x - focus.x, p.z - focus.z);
       if (d > 190 || (this.peds.length > target * 1.15 && d > 120 && !p.police)) { p.alive = false; continue; }
@@ -397,7 +441,7 @@ export class Crowd {
         if (t) p.yaw = Math.atan2(t.x - p.x, t.z - p.z);
         continue;
       }
-      if (!p.walking || !p.lane) continue;
+      if (!p.walking || !p.lane || p.down) continue;
       // Far people (out past 60 m) update in three interleaved groups with a 3× step (PRINCIPLES A1).
       let pdt = dt;
       if (d > 60) {
@@ -408,30 +452,78 @@ export class Crowd {
       // ---- keep clear of players and other people (steering, not physics)
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
       let slow = 1, dodgeTo = 0;
-      const steer = (ox: number, oz: number, radius: number, oncoming: boolean, still: boolean) => {
+      let passing = false;
+      const steer = (ox: number, oz: number, radius: number, oncoming: boolean, still: boolean, oSpeed = 0) => {
         const dx = ox - p.x, dz = oz - p.z;
         const dd = Math.hypot(dx, dz);
-        if (dd > radius + 1.6) return;
+        if (dd > radius + 2.2) return;
         const ahead = dx * fx + dz * fz;
         const lat = dx * fz - dz * fx; // + = obstacle to our left
-        if (ahead > -0.2 && ahead < radius + 1.4 && Math.abs(lat) < radius + 0.15) {
+        if (ahead > -0.2 && ahead < radius + 2.0 && Math.abs(lat) < radius + 0.15) {
           if (oncoming) dodgeTo = Math.max(dodgeTo, 0.55); // both keep left
-          else if (still) dodgeTo = lat > 0 ? Math.min(dodgeTo, -0.7) : Math.max(dodgeTo, 0.7);
-          else if (ahead > 0) slow = Math.min(slow, Math.max(0, (dd - radius * 0.7) / 0.6)); // follow
+          else if (still) dodgeTo = lat > 0 ? Math.min(dodgeTo, -0.8) : Math.max(dodgeTo, 0.8);
+          else if (ahead > 0) {
+            // Someone ahead going our way. If they are slower, walk round them instead of queueing:
+            // pick a side once (away from them) and keep it until we are past.
+            if (oSpeed < p.speed - 0.05) {
+              if (!p.pass) p.pass = lat > 0 ? -1 : 1;
+              dodgeTo = p.pass * 0.85;
+              passing = true;
+              // Only brake if we are about to walk into their back before the sidestep has happened.
+              if (Math.abs(lat) < radius * 0.7) slow = Math.min(slow, Math.max(0.35, (dd - radius * 0.6) / 0.9));
+            } else slow = Math.min(slow, Math.max(0, (dd - radius * 0.7) / 0.6)); // same pace: follow
+          }
         }
-        if (dd < radius * 0.75 && ahead > 0) slow = Math.min(slow, 0.15);
+        if (dd < radius * 0.75 && ahead > 0 && Math.abs(lat) < radius * 0.6) slow = Math.min(slow, 0.15);
       };
       for (const o of avoid) steer(o.x, o.z, 1.0, false, true);
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
         for (const o of this.hash.get(hashKey(p.x + dx * HASH_CELL, p.z + dz * HASH_CELL)) ?? []) {
           if (o === p) continue;
           const oncoming = o.walking && Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < -0.3;
-          steer(o.x, o.z, PERSONAL, oncoming, !o.walking || o.attention > 0);
+          steer(o.x, o.z, PERSONAL, oncoming, !o.walking || o.attention > 0, o.cur);
         }
       }
+      if (!passing) p.pass = 0;
       p.dodge += (dodgeTo - p.dodge) * Math.min(1, pdt * 3);
       p.cur = p.speed * slow;
+      // Jams: someone who has hardly moved for a while changes their line on the footpath; if that
+      // doesn't free them they turn back, or (out of the player's sight line) are simply recycled.
+      if (p.cur < 0.3) p.stuck += pdt;
+      else p.stuck = Math.max(0, p.stuck - pdt * 2);
+      if (p.stuck > 2.5 && !p.cross && !p.route && this.unjam(p, d)) continue;
       const step = p.cur * pdt;
+
+      // ---- walking round a junction: leg by leg, on the footpath corners and over the zebras
+      if (p.route) {
+        const r = p.route;
+        r.t += step;
+        let ax = r.pts[r.i * 2], az = r.pts[r.i * 2 + 1], bx = r.pts[r.i * 2 + 2], bz = r.pts[r.i * 2 + 3];
+        let L = Math.hypot(bx - ax, bz - az);
+        while (r.t >= L && r.i < r.pts.length / 2 - 2) {
+          r.t -= L;
+          r.i++;
+          ax = r.pts[r.i * 2]; az = r.pts[r.i * 2 + 1]; bx = r.pts[r.i * 2 + 2]; bz = r.pts[r.i * 2 + 3];
+          L = Math.hypot(bx - ax, bz - az);
+        }
+        const f = L > 0 ? Math.min(1, r.t / L) : 1;
+        p.x = ax + (bx - ax) * f;
+        p.z = az + (bz - az) * f;
+        if (L > 0.05) {
+          const yaw = Math.atan2(bx - ax, bz - az);
+          p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, pdt * 8);
+        }
+        p.checkT -= pdt;
+        if (p.checkT <= 0) {
+          p.checkT = 0.25;
+          const g = this.groundAt(p.x, p.z, STEP_PROBE);
+          p.ty = g > 0.1 && g < STEP_MAX ? g : ROAD_Y;
+        }
+        p.y += (p.ty - p.y) * Math.min(1, pdt * 10);
+        if (r.road[r.i]) this.noteCrosser(p);
+        if (f >= 1 && r.i >= r.pts.length / 2 - 2) p.route = null;
+        continue;
+      }
 
       // ---- crossing a junction: straight line to the next footpath
       if (p.cross) {
@@ -442,7 +534,13 @@ export class Crowd {
         p.z = c.z0 + (c.z1 - c.z0) * f;
         const yaw = Math.atan2(c.x1 - c.x0, c.z1 - c.z0);
         p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, pdt * 8);
-        p.ty = ROAD_Y;
+        // Turning a corner on the footpath is not a road crossing: stay on whatever surface is underfoot.
+        p.checkT -= pdt;
+        if (p.checkT <= 0) {
+          p.checkT = 0.25;
+          const g = this.groundAt(p.x, p.z, STEP_PROBE);
+          p.ty = g > 0.1 && g < STEP_MAX ? g : ROAD_Y;
+        }
         p.y += (p.ty - p.y) * Math.min(1, pdt * 10);
         if (f >= 1) p.cross = null;
         else this.noteCrosser(p);
@@ -451,9 +549,11 @@ export class Crowd {
 
       p.s += step;
       const len = this.roads.laneLength(p.lane);
-      if (p.s >= len) {
+      // The footpath ends where the road is cut back for a junction: that is where people turn.
+      const footEnd = this.roads.laneSpan(p.lane).end;
+      if (p.s >= footEnd - 0.2) {
         if (!this.turnAtJunction(p, commute, pos)) continue;
-        if (p.cross) continue;
+        if (p.cross || p.route) continue;
       }
       const e = this.roads.edges[p.lane.edge];
 
@@ -464,29 +564,21 @@ export class Crowd {
         const ahead = Math.min(len, p.s + 2.5);
         this.roads.sample(p.lane, ahead, this.walkOffset(p, e.w), pos);
         const onRoad = this.roads.onCarriageway(pos.x, pos.z, p.lane.edge, 0.2);
-        if (onRoad && len - p.s < 22) {
-          // Near the end of the block: the junction starts here, so cross now.
+        if (onRoad && footEnd - p.s < 22 && !this.roads.ring(this.roads.laneEnd(p.lane))) {
+          // A road with no junction patch (an old map, or a bend where two roads meet): turn here.
           if (!this.turnAtJunction(p, commute, pos)) continue;
-          if (p.cross) continue;
+          if (p.cross || p.route) continue;
         } else if (onRoad || this.blocked(pos.x, pos.z, 0.25)) {
-          // Mid-block the footpath is cut (parallel road, or a building on the pavement): walk across
-          // to the other footpath if it's clear, otherwise turn back; give up after two U-turns.
-          if (!p.flipped && this.footpathPoint(p, -p.side, ahead, pos)) {
-            p.side = -p.side;
-            p.flipped = true;
-            const gap = Math.hypot(pos.x - p.x, pos.z - p.z);
-            if (gap > 0.6) p.cross = { x0: p.x, z0: p.z, x1: pos.x, z1: pos.z, t: 0, len: gap };
-            p.s = ahead;
-            continue;
-          }
+          // Mid-block the footpath is cut (a parallel road, or a building on the pavement). People do
+          // not cut across the carriageway here: they turn back (and are recycled after two U-turns).
           if (++p.reversed > 2) { p.alive = false; continue; }
           p.lane = { edge: p.lane.edge, fwd: !p.lane.fwd };
           p.s = len - p.s;
           p.side = -p.side;
           p.flipped = false;
         }
-        const g = this.groundAt(p.x, p.z, 1.2);
-        p.ty = g > 0.1 && g < 0.5 ? g : pavementWidth(e.w) ? PAVEMENT_HEIGHT : ROAD_Y;
+        const g = this.groundAt(p.x, p.z, STEP_PROBE);
+        p.ty = g > 0.1 && g < STEP_MAX ? g : pavementWidth(e.w) ? PAVEMENT_HEIGHT : ROAD_Y;
       }
       this.roads.sample(p.lane, p.s, this.walkOffset(p, e.w), pos);
       p.x = pos.x;
@@ -506,11 +598,37 @@ export class Crowd {
    * Picks the next lane at the junction ahead and walks straight to the first clear footpath point on
    * it (crossing the road if it's on the far side). Returns false if the person has nowhere to go.
    */
+  /**
+   * Breaks up a knot of people. First a new line across the footpath, then an about-turn; someone far
+   * enough from the player that nobody will notice is removed instead. Returns true when the person
+   * should skip the rest of this frame's walking.
+   */
+  private unjam(p: Ped, distToPlayer: number) {
+    if (p.stuck < 4.5) {
+      // Once per jam: take the other half of the footpath.
+      if (p.stuck - 2.5 < 0.2) p.lean = p.lean > 0.5 ? 0.12 + Math.random() * 0.25 : 0.63 + Math.random() * 0.25;
+      return false;
+    }
+    p.stuck = 0;
+    if (distToPlayer > 28) {
+      p.alive = false;
+      return true;
+    }
+    const lane = p.lane!;
+    const len = this.roads.laneLength(lane);
+    p.lane = { edge: lane.edge, fwd: !lane.fwd };
+    p.s = len - p.s;
+    p.side = -p.side;
+    p.dodge = 0;
+    p.pass = 0;
+    return false;
+  }
+
   private turnAtJunction(p: Ped, commute: number, pos: { x: number; z: number; yaw: number }) {
     const lane = p.lane!;
     const end = this.roads.laneEnd(lane);
-    let options = this.roads.lanesFrom(end).filter((l) => l.edge !== lane.edge);
-    if (!options.length) options = this.roads.lanesFrom(end);
+    let options = this.roads.walksFrom(end).filter((l) => l.edge !== lane.edge);
+    if (!options.length) options = this.roads.walksFrom(end);
     // Commuters: drift towards (morning) or away from (evening) the nearest station
     if (commute && options.length > 1 && Math.random() < 0.6) {
       const st = this.nearestStation(p.x, p.z);
@@ -523,6 +641,11 @@ export class Crowd {
         options = [options[0], ...options.slice(1).sort(() => Math.random() - 0.5)];
       }
     } else options = options.slice().sort(() => Math.random() - 0.5);
+    // At a junction with a patch: walk round it (kerb corners, zebras), to the first clear option.
+    const ring = this.roads.ring(end);
+    if (ring) {
+      for (const next of options) if (this.ringRoute(p, end, ring, lane, next, pos)) return true;
+    }
     // Try each candidate lane (preferred first): the first footpath point past the junction's other
     // carriageways must be clear of buildings; try our side, then the far side.
     for (const next of options) {
@@ -531,10 +654,11 @@ export class Crowd {
       const prevLane = p.lane;
       p.lane = next;
       for (const side of [p.side, -p.side]) {
-        let s0 = 0.5, clear = false;
+        const span0 = this.roads.laneSpan(next).start;
+        let s0 = span0 + 0.5, clear = false;
         const prevSide = p.side;
         p.side = side;
-        for (let s = 0.5; s < Math.min(nlen - 1, 24); s += 1.5) {
+        for (let s = span0 + 0.5; s < Math.min(nlen - 1, span0 + 24); s += 1.5) {
           this.roads.sample(next, s, this.walkOffset(p, ne.w), pos);
           s0 = s;
           if (!this.roads.onCarriageway(pos.x, pos.z, next.edge, 0.2)) { clear = true; break; }
@@ -554,6 +678,173 @@ export class Crowd {
     }
     p.alive = false;
     return false;
+  }
+
+  /**
+   * The walk round a junction from the end of the footpath we are on to the start of one on `next`
+   * (junctions: tools/osm/streets.mjs, client/src/world/junctions.ts). The footpath ends
+   * round the junction form a ring: going round, the gap between two roads is a kerb corner (walked on
+   * the corner footpath) and each road's mouth is a zebra crossing. Of the two ways round, take the one
+   * with fewer crossings (then the shorter). Sets p.route, p.lane, p.s and p.side; false if no clear way.
+   */
+  private ringRoute(p: Ped, node: number, ring: [number, number][], from: Lane, next: Lane, pos: { x: number; z: number; yaw: number }) {
+    const k = ring.length;
+    const n = this.roads.nodePos(node);
+    const fromEnd = from.fwd ? 1 : 0, nextEnd = next.fwd ? 0 : 1;
+    const ia = ring.findIndex(([e, f]) => e === from.edge && f === fromEnd);
+    const ib = ring.findIndex(([e, f]) => e === next.edge && f === nextEnd);
+    if (ia < 0 || ib < 0) return false;
+    // Each ring end: direction away from the node, cut-back, footpath line and kerb offsets.
+    const geo = ring.map(([ei, f]) => {
+      const e = this.roads.edges[ei];
+      const away: Lane = { edge: ei, fwd: f === 0 };
+      const probe = this.roads.sample(away, Math.min(8, e.len * 0.4), 0, { x: 0, z: 0, yaw: 0 });
+      let ux = probe.x - n.x, uz = probe.z - n.y;
+      const l = Math.hypot(ux, uz) || 1;
+      ux /= l; uz /= l;
+      return { ux, uz, trim: f === 0 ? e.trimA : e.trimB, off: pavementOffset(e.w), w: e.w };
+    });
+    // A point by end i: `along` from the node, `side` (+1 = its anticlockwise side) at the footpath line.
+    const pt = (i: number, along: number, side: number) => {
+      const g = geo[i];
+      return [n.x + g.ux * along - g.uz * g.off * side, n.y + g.uz * along + g.ux * g.off * side] as const;
+    };
+    // Where we are on the ring, and where the next footpath starts. Arriving, our left is the
+    // anticlockwise side of the road we came along; leaving, our left is its clockwise side.
+    const posA = 2 * ia + (p.side > 0 ? 1 : 0);
+    let best: { pts: number[]; road: boolean[]; crossings: number; side: number } | null = null;
+    for (const side of [p.side, -p.side]) {
+      const posB = 2 * ib + (side > 0 ? 0 : 1);
+      for (const dir of [1, -1]) {
+        const pts = [p.x, p.z], road: boolean[] = [];
+        let cur = posA, crossings = 0, steps = 0;
+        while (cur !== posB && steps++ < 2 * k + 1) {
+          const nxt = (cur + dir + 2 * k) % (2 * k);
+          const i = Math.floor(cur / 2), j = Math.floor(nxt / 2);
+          if (i === j) {
+            // Across road i at its zebra.
+            const s = cur % 2 ? 1 : -1, z = geo[i].trim + 1.9;
+            const a = pt(i, z, s), b = pt(i, z, -s), c = pt(i, geo[i].trim + 0.3, -s);
+            pts.push(a[0], a[1]); road.push(false);
+            pts.push(b[0], b[1]); road.push(true);
+            pts.push(c[0], c[1]); road.push(false);
+            crossings++;
+          } else {
+            // Round the kerb corner between roads i and j, through the corner of the two footpath lines.
+            const si = cur % 2 ? 1 : -1, sj = nxt % 2 ? 1 : -1;
+            const gi = geo[i], gj = geo[j];
+            const ax = n.x - gi.uz * gi.off * si, az = n.y + gi.ux * gi.off * si;
+            const bx = n.x - gj.uz * gj.off * sj, bz = n.y + gj.ux * gj.off * sj;
+            const det = gi.ux * gj.uz - gi.uz * gj.ux;
+            if (Math.abs(det) > 0.05) {
+              const dx = bx - ax, dz = bz - az;
+              const s = (dx * gj.uz - dz * gj.ux) / det;
+              if (s > -1 && s < gi.trim + 6) {
+                const cx = ax + gi.ux * s, cz = az + gi.uz * s;
+                pts.push(cx, cz); road.push(false);
+              }
+            }
+            const e = pt(j, geo[j].trim + 0.3, sj);
+            pts.push(e[0], e[1]); road.push(false);
+          }
+          cur = nxt;
+        }
+        if (cur !== posB) continue;
+        if (!best || crossings < best.crossings || (crossings === best.crossings && pts.length < best.pts.length)) best = { pts, road, crossings, side };
+      }
+    }
+    if (!best) return false;
+    // Join the next footpath where its own line starts (lean and all), and check that spot is clear.
+    p.lane = next;
+    const prevSide = p.side;
+    p.side = best.side;
+    const s0 = this.roads.laneSpan(next).start + 0.4;
+    this.roads.sample(next, s0, this.walkOffset(p, this.roads.edges[next.edge].w), pos);
+    if (this.blocked(pos.x, pos.z, 0.25)) {
+      p.lane = from;
+      p.side = prevSide;
+      return false;
+    }
+    best.pts.push(pos.x, pos.z);
+    best.road.push(false);
+    p.s = s0;
+    p.flipped = false;
+    p.reversed = 0;
+    p.dodge = 0;
+    p.route = { pts: best.pts, road: best.road, i: 0, t: 0 };
+    return true;
+  }
+
+  /**
+   * Knocks down the people inside a vehicle's footprint (centre x, z, heading yaw, length, width) moving
+   * at `speed` m/s. Close people (drawn as full characters) fall as ragdolls, thrown along the vehicle's
+   * path; the rest (too far to see clearly) just step out of the way. Returns how many were hit.
+   */
+  hitBy(x: number, z: number, yaw: number, len: number, wid: number, speed: number) {
+    if (Math.abs(speed) < 3 || !this.physics) return 0;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    let hits = 0;
+    for (const p of this.peds) {
+      if (p.down || p.police) continue;
+      const dx = p.x - x, dz = p.z - z;
+      const along = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+      if (Math.abs(along) > len / 2 + 0.35 || Math.abs(lat) > wid / 2 + 0.3) continue;
+      hits++;
+      p.route = null;
+      p.cross = null;
+      if (!p.near) {
+        // Out of sight range: no ragdoll, they are simply not there any more.
+        p.alive = false;
+        continue;
+      }
+      const c = p.near;
+      c.root.position.set(p.x, p.y, p.z);
+      c.root.rotation.y = p.yaw;
+      c.root.updateMatrixWorld(true);
+      const s = Math.sign(speed) * Math.min(14, Math.abs(speed));
+      const push = new THREE.Vector3(fx * s * 0.75 + (lat > 0 ? fz : -fz) * 1.2, 2 + Math.abs(s) * 0.18, fz * s * 0.75 + (lat > 0 ? -fx : fx) * 1.2);
+      p.down = { doll: new Ragdoll(this.physics, c.boneMap as Record<string, THREE.Bone | undefined>, push), saved: c.saveBones(), still: 0 };
+      c.frozen = true;
+      c.setAction(null);
+      p.walking = false;
+    }
+    return hits;
+  }
+
+  /** A knocked-down person: the ragdoll poses them; once still for a moment they get up and walk on. */
+  private updateDown(p: Ped, dt: number) {
+    const d = p.down!, c = p.near!;
+    c.root.visible = true;
+    d.doll.update(dt);
+    if (!d.doll.settled) return;
+    d.still += dt;
+    if (d.still < 1.5) return;
+    const at = d.doll.restingPoint();
+    d.doll.dispose();
+    c.restoreBones(d.saved);
+    c.frozen = false;
+    p.down = null;
+    // Back to the nearest footpath.
+    const near = this.roads.nearest(at.x, at.z, 40);
+    if (!near) {
+      p.alive = false;
+      return;
+    }
+    const e = this.roads.edges[near.edge];
+    p.lane = { edge: near.edge, fwd: Math.random() < 0.5 };
+    p.s = p.lane.fwd ? near.s : e.len - near.s;
+    p.side = Math.random() < 0.5 ? 1 : -1;
+    const pos = { x: 0, z: 0, yaw: 0 };
+    if (!this.footpathPoint(p, p.side, p.s, pos) && !this.footpathPoint(p, -p.side, p.s, pos)) {
+      p.alive = false;
+      return;
+    }
+    p.x = at.x;
+    p.z = at.z;
+    p.yaw = Math.atan2(pos.x - at.x, pos.z - at.z);
+    const gap = Math.hypot(pos.x - at.x, pos.z - at.z);
+    if (gap > 0.6) p.cross = { x0: at.x, z0: at.z, x1: pos.x, z1: pos.z, t: 0, len: gap };
+    p.walking = true;
   }
 
   private noteCrosser(p: Ped) {
@@ -596,6 +887,10 @@ export class Crowd {
       const want = p.police || (i < this.opts.near && d < NEAR_DIST);
       if (want && !p.near) this.acquireNear(p);
       else if (!want && p.near && d > NEAR_DIST + 4) this.releaseNear(p);
+      if (p.near && p.down) {
+        this.updateDown(p, dt);
+        continue;
+      }
       if (p.near) {
         const c = p.near;
         c.root.visible = true;
@@ -641,6 +936,7 @@ export class Crowd {
       .then((c) => {
         this.loadingNear--;
         if (!p.alive || p.near) return c.dispose();
+        if (!p.police && this.baked[p.avatar]) tintNear(c.root, this.baked[p.avatar].tint, p.variant);
         p.near = c;
         this.nearCount++;
         this.group.add(c.root);
@@ -659,6 +955,10 @@ export class Crowd {
 
   private releaseNear(p: Ped) {
     if (!p.near) return;
+    if (p.down) {
+      p.down.doll.dispose();
+      p.down = null;
+    }
     this.group.remove(p.near.root);
     p.near.dispose();
     p.near = null;
@@ -688,7 +988,22 @@ export class Crowd {
       b.mesh.setMatrixAt(i, this.tmp);
       const walkSpeed = 1.15;
       const moving = p.walking && p.attention <= 0;
-      b.anim.setXYZW(i, moving ? VAT_CLIP.walk : p.clip, p.phase, moving ? p.cur / walkSpeed : 1, 0);
+      b.anim.setXYZW(i, moving ? VAT_CLIP.walk : p.clip, p.phase, moving ? p.cur / walkSpeed : 1, p.variant);
+    }
+    // Train passengers: seated on the benches or standing in the doorways (always the full mesh: they are close).
+    const nb = this.batches.length;
+    if (nb) {
+      for (const q of this.passengers) {
+        const a = Math.abs(q.seed) % nb;
+        const b = this.batches[a];
+        if (!b || counts[a] >= this.opts.max) continue;
+        const i = counts[a]++;
+        this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, q.yaw);
+        this.tmp.compose(this.v.set(q.x, q.y, q.z), this.q, this.one);
+        b.mesh.setMatrixAt(i, this.tmp);
+        const clip = q.sit ? VAT_CLIP.sit : (q.seed >> 4) % 3 === 0 ? VAT_CLIP.phone : VAT_CLIP.idle;
+        b.anim.setXYZW(i, clip, (Math.abs(q.seed) % 97) / 10, 1, (Math.abs(q.seed) >> 7) % 3);
+      }
     }
     this.flush(this.batches, counts);
     this.flush(this.lodBatches, lodCounts);

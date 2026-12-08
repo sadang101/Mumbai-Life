@@ -19,7 +19,8 @@ export interface RailLineData {
 export const RAIL = {
   /** Cruise speed (m/s). Faster than the real average so rides take minutes, not an hour. */
   speed: 26,
-  accel: 1.1,
+  // Mumbai EMUs pull away at ~0.6–0.8 m/s² and brake about the same (the run profile is symmetric).
+  accel: 0.8,
   /** Seconds standing at each station. */
   dwell: 22,
   /** Seconds between departures from each terminus. */
@@ -65,15 +66,22 @@ export interface RunProfile {
   total: number;
 }
 
+/** Length of a whole train, head to tail. */
+export const TRAIN_LENGTH = RAIL.cars * (RAIL.carLength + RAIL.carGap) - RAIL.carGap;
+
 export function runProfile(line: RailLineData, dir: 1 | -1): RunProfile {
   const stops = dir === 1 ? line.stops : [...line.stops].reverse();
-  const stopD = stops.map((s) => s.d);
+  // A train stops with its middle at the station (the platform), not its head; at the ends of the line
+  // it can't overhang the track, so it stops as far in as it fits.
+  const half = TRAIN_LENGTH / 2;
+  const stopD = stops.map((s) =>
+    dir === 1 ? Math.min(line.length, Math.max(TRAIN_LENGTH, s.d + half)) : Math.max(0, Math.min(line.length - TRAIN_LENGTH, s.d - half)));
   const arrive: number[] = [], depart: number[] = [];
   let t = 0;
   for (let i = 0; i < stops.length; i++) {
     if (i > 0) t += segmentTime(Math.abs(stopD[i] - stopD[i - 1]));
     arrive.push(t);
-    if (i < stops.length - 1) t += RAIL.dwell;
+    t += RAIL.dwell; // (at the terminus too: everybody gets off before the train is gone)
     depart.push(t);
   }
   return { stopD, names: stops.map((s) => s.n), arrive, depart, total: t };

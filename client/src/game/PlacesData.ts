@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 
-export interface Place { x: number; z: number; y?: number; name?: string; building?: number }
+/** `door`: the wall a building's entrance is on (midpoint, outward normal, wall length). */
+export interface Place { x: number; z: number; y?: number; name?: string; building?: number; door?: { x: number; z: number; nx: number; nz: number; len: number } }
 export interface ShopPlace { id: string; kind: string; name: string; x: number; z: number; hours?: [number, number]; cu?: string }
 export interface AtmPlace { id: string; name: string; x: number; z: number }
+
+/** A story NPC stands this far from its place (so it never stands exactly on a quest marker). */
+export const NPC_STAND_OFFSET = { x: 0.6, z: 0.6 };
 
 /** Where interiors live: far outside the map so they never overlap the city. */
 export const INTERIOR_ORIGIN = new THREE.Vector3(60000, 0, 60000);

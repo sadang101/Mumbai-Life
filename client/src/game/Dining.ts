@@ -54,6 +54,11 @@ export class Dining {
     this.registerInside();
   }
 
+  /** Standing in the dining room (not lit by the sun). */
+  indoors(p: THREE.Vector3) {
+    return this.interior.contains(p);
+  }
+
   private get dining() {
     return this.host.state.save.dining ?? null;
   }

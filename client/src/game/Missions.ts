@@ -7,6 +7,7 @@ import type { RemotePlayer } from '../player/RemotePlayer.ts';
 import { cutscene } from '../ui/crimeUi.ts';
 import type { AppRenderer, Phone } from '../ui/Phone.ts';
 import type { RoadNetwork } from '../world/RoadNetwork.ts';
+import { buildVehicle } from '../world/vehicleModels.ts';
 import type { PlayerState } from './PlayerState.ts';
 
 export interface MissionsHost {
@@ -23,10 +24,16 @@ export interface MissionsHost {
   remote(): RemotePlayer | undefined;
   place(id: string): THREE.Vector3 | null;
   groundAt(x: number, z: number, fromY?: number): number;
+  /** Distance to the first wall along a ray (max when clear); lets cutscene cameras avoid buildings. */
+  castRay?(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number;
+  /** The wall a place's entrance is on (map places with a door, e.g. the chawl gate). */
+  placeDoor?(id: string): { nx: number; nz: number } | undefined;
   notify(text: string, kind?: string): void;
   lockInput(on: boolean): void;
   /** Plays a dialogue by id with the partner as the other speaker (agree arguments). */
   playDialogue(id: string): void;
+  /** Keeps passers-by out of a circle while a scene is filmed there (null = back to normal). */
+  clearCrowd?(at: THREE.Vector3 | null, radius?: number): void;
 }
 
 interface Runner { step: Extract<StepDef, { k: 'chase' | 'follow' | 'escort' }>; body: AnimatedCharacter; pos: THREE.Vector3; path: THREE.Vector3[]; i: number; t: number; far: number; done: boolean }
@@ -40,7 +47,7 @@ const FOLLOW_RANGE = 15;
  * checks every completion (E9); this only reports what happened.
  */
 export class Missions {
-  private playing: { def: SceneDef; shot: number; t: number; actors: Map<string, AnimatedCharacter>; end: () => void } | null = null;
+  private playing: { def: SceneDef; shot: number; t: number; actors: Map<string, AnimatedCharacter>; loading: Set<string>; props: THREE.Group[]; end: () => void } | null = null;
   private runner: Runner | null = null;
   private cooldown = 0;
   private argued = new Map<string, number>();
@@ -48,6 +55,8 @@ export class Missions {
   private camTo = new THREE.Vector3();
   private look = new THREE.Vector3();
   private origin = new THREE.Vector3();
+  /** Scene turn (radians) chosen per scene so its cameras look across open space, not out of a wall. */
+  private turn = 0;
   private badgeT = 0;
   private sceneReported = new Set<string>();
 
@@ -80,9 +89,56 @@ export class Missions {
     return null;
   }
 
+  /** Against the clock or after someone (a timed step, or a chase in progress): the music turns tense. */
+  get urgent() {
+    return !!this.runner || this.steps().some((a) => a.step.k === 'timed');
+  }
+
+  // ---------------------------------------------------------------- the clock on timed steps
+  private clockEl: HTMLElement | null = null;
+  private clockKey = '';
+  private clockStart = 0;
+  private clockShown = '';
+
+  /**
+   * A countdown at the top of the screen while a timed step runs. Time is counted from when this client
+   * first saw the step (or its restart), not from the server's clock: the two machines' clocks can differ
+   * by more than the few tenths of a second the message takes to arrive.
+   */
+  private updateClock() {
+    const a = this.steps().find((x) => x.step.k === 'timed');
+    if (!a || a.step.k !== 'timed') {
+      if (this.clockEl) this.clockEl.style.display = 'none';
+      this.clockKey = '';
+      return;
+    }
+    const key = `${a.q.id}:${a.index}:${this.host.state.save.quests[a.q.id]?.stepAt ?? 0}`;
+    if (key !== this.clockKey) {
+      this.clockKey = key;
+      this.clockStart = performance.now();
+    }
+    const left = Math.max(0, Math.ceil(a.step.seconds - (performance.now() - this.clockStart) / 1000));
+    const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (!this.clockEl) {
+      this.clockEl = document.createElement('div');
+      this.clockEl.className = 'countdown';
+      this.host.ui.appendChild(this.clockEl);
+    }
+    this.clockEl.style.display = '';
+    if (text !== this.clockShown) {
+      this.clockShown = text;
+      this.clockEl.textContent = `⏱ ${text}`;
+      this.clockEl.classList.toggle('low', left <= 30);
+      // Sit just under the chapter tracker, however many lines it has just now.
+      const tr = this.host.ui.querySelector('.tracker')?.getBoundingClientRect();
+      if (tr && tr.height > 0 && Math.abs(tr.left + tr.width / 2 - innerWidth / 2) < innerWidth * 0.25) this.clockEl.style.top = `${Math.round(tr.bottom + 8)}px`;
+    }
+  }
+
   // ---------------------------------------------------------------- frame
   update(dt: number) {
     this.cooldown -= dt;
+    this.updateClock();
     if (this.playing) this.updateScene(dt);
     if (this.runner) this.updateRunner(dt);
     const me = this.host.player();
@@ -120,15 +176,85 @@ export class Missions {
   private playScene(def: SceneDef, questId: string) {
     const at = this.host.place(def.place)!;
     this.origin.copy(at);
+    // A scene at an entrance faces the street: its +z (where the cameras are written) points out of the door.
+    const door = this.host.placeDoor?.(def.place);
+    const kerb = def.face === 'road' ? this.host.roads()?.nearest(at.x, at.z, 60) : null;
+    const toward = kerb ? new THREE.Vector3(kerb.x, 0, kerb.z) : def.face ? this.host.place(def.face) : null;
+    this.turn = def.turn ?? (toward ? Math.atan2(toward.x - at.x, toward.z - at.z) : door ? Math.atan2(door.nx, door.nz) : this.bestTurn(def));
     this.host.lockInput(true);
     const end = cutscene(this.host.ui, '', 1e9);
-    this.playing = { def, shot: -1, t: 0, actors: new Map(), end };
+    // Nobody wanders through the picture, and the scene's own vehicles are parked where it says.
+    this.host.clearCrowd?.(at, 13);
+    const props: THREE.Group[] = [];
+    for (const v of def.vehicles ?? []) {
+      const { group } = buildVehicle(v.kind, v.color);
+      const w = this.rel([v.at[0], 0, v.at[1]], new THREE.Vector3());
+      group.position.set(w.x, Math.max(0, this.host.groundAt(w.x, w.z, at.y + 2)), w.z);
+      group.rotation.y = (v.yaw ?? 0) + this.turn;
+      this.host.scene.add(group);
+      props.push(group);
+    }
+    this.playing = { def, shot: -1, t: 0, actors: new Map(), loading: new Set(), props, end };
     this.sceneReported.add(`${questId}:${def.id}`);
     this.nextShot();
   }
 
+  /**
+   * Scenes are written with fixed offsets (camera 9 m east and 10 m south of the place, say), but every
+   * place sits on a different street. Try the scene turned four ways and keep the one whose camera
+   * positions have the clearest line to what they look at.
+   */
+  private bestTurn(def: SceneDef) {
+    const ray = this.host.castRay;
+    if (!ray) return 0;
+    let best = 0, bestScore = -1;
+    for (const turn of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      this.turn = turn;
+      let score = 0;
+      for (const shot of def.shots) {
+        for (const c of [shot.cam.from, shot.cam.to ?? shot.cam.from]) {
+          this.rel(c, this.camFrom);
+          // Measured from where the players stand (open ground by definition), not from the look
+          // target: a shot may look at a facade or up at a roof, and that point is inside a building.
+          const sx = this.origin.x, sy = this.origin.y + 1.5, sz = this.origin.z;
+          const dir = this.camTo.set(this.camFrom.x - sx, this.camFrom.y - sy, this.camFrom.z - sz);
+          const d = dir.length();
+          if (d < 0.01) continue;
+          dir.multiplyScalar(1 / d);
+          score += Math.min(1, ray(sx, sy, sz, dir.x, dir.y, dir.z, d) / d);
+          // And what lies beyond the players: a view down a street or out to sea beats a wall 5 m behind them.
+          score += 0.5 * Math.min(1, ray(sx, sy + 0.5, sz, -dir.x, 0, -dir.z, 60) / 60);
+        }
+      }
+      if (score > bestScore + 0.01) { bestScore = score; best = turn; }
+    }
+    this.turn = 0;
+    return best;
+  }
+
+  /** A scene offset (x east, y up, z south of the place) turned by the scene's turn, in world space. */
   private rel(v: [number, number, number], out: THREE.Vector3) {
-    return out.set(this.origin.x + v[0], this.origin.y + v[1], this.origin.z + v[2]);
+    const c = Math.cos(this.turn), s = Math.sin(this.turn);
+    return out.set(this.origin.x + v[0] * c + v[2] * s, this.origin.y + v[1], this.origin.z - v[0] * s + v[2] * c);
+  }
+
+  /**
+   * Pulls a camera point in towards where the players stand until no wall is between them. (Measured
+   * from the players' spot, which is open ground, and not from the look target: a shot that looks up at
+   * a building has its target inside that building, and the camera was being dragged in after it.)
+   */
+  private clearShot(cam: THREE.Vector3) {
+    const ray = this.host.castRay;
+    if (!ray) return;
+    const sx = this.origin.x, sy = this.origin.y + 1.5, sz = this.origin.z;
+    const d = Math.hypot(cam.x - sx, cam.y - sy, cam.z - sz);
+    if (d < 0.5) return;
+    const dx = (cam.x - sx) / d, dy = (cam.y - sy) / d, dz = (cam.z - sz) / d;
+    const hit = ray(sx, sy, sz, dx, dy, dz, d);
+    if (hit < d) {
+      const k = Math.max(0.8, hit - 0.35);
+      cam.set(sx + dx * k, sy + dy * k, sz + dz * k);
+    }
   }
 
   private nextShot() {
@@ -140,24 +266,36 @@ export class Missions {
     this.rel(shot.cam.from, this.camFrom);
     this.rel(shot.cam.to ?? shot.cam.from, this.camTo);
     this.rel(shot.look, this.look);
+    this.clearShot(this.camFrom);
+    this.clearShot(this.camTo);
     const caption = this.host.ui.querySelector('.cutscene .caption');
-    if (caption) caption.textContent = shot.line ? `${shot.line.name}: ${shot.line.t}` : '';
+    if (caption) caption.textContent = shot.line ? (shot.line.name ? `${shot.line.name}: ${shot.line.t}` : shot.line.t) : '';
     for (const a of shot.actors ?? []) {
       const place = (c: AnimatedCharacter) => {
-        const x = this.origin.x + a.at[0], z = this.origin.z + a.at[1];
+        const w = this.rel([a.at[0], 0, a.at[1]], new THREE.Vector3());
+        const x = w.x, z = w.z;
         c.root.position.set(x, Math.max(0, this.host.groundAt(x, z, this.origin.y + 2)), z);
-        c.root.rotation.y = a.yaw ?? 0;
+        c.root.rotation.y = (a.yaw ?? 0) + this.turn;
         c.setAction(a.anim && a.anim !== 'walk' && a.anim !== 'run' ? (a.anim as ActionName) : null);
       };
       const have = p.actors.get(a.id);
       if (have) place(have);
-      else {
+      else if (!p.loading.has(a.id)) {
+        // One load per actor: a second shot asking for the same actor while it was still loading made a
+        // second copy, and the first was never removed (a constable stayed at the chawl door for good).
+        p.loading.add(a.id);
         AnimatedCharacter.create(this.host.lib, a.avatar).then((c) => {
+          p.loading.delete(a.id);
           if (this.playing !== p) return c.dispose();
           p.actors.set(a.id, c);
           this.host.scene.add(c.root);
-          place(c);
-        }).catch(() => {});
+          // Stand where the current shot wants this actor (later shots may have moved on).
+          const now = p.def.shots[p.shot]?.actors?.find((x) => x.id === a.id) ?? a;
+          const w = this.rel([now.at[0], 0, now.at[1]], new THREE.Vector3());
+          c.root.position.set(w.x, Math.max(0, this.host.groundAt(w.x, w.z, this.origin.y + 2)), w.z);
+          c.root.rotation.y = (now.yaw ?? 0) + this.turn;
+          c.setAction(now.anim && now.anim !== 'walk' && now.anim !== 'run' ? (now.anim as ActionName) : null);
+        }).catch(() => p.loading.delete(a.id));
       }
     }
   }
@@ -188,6 +326,8 @@ export class Missions {
       c.root.removeFromParent();
       c.dispose();
     }
+    for (const g of p.props) g.removeFromParent();
+    this.host.clearCrowd?.(null);
     p.end();
     this.playing = null;
     this.host.lockInput(false);

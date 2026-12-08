@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HOME_KIND_NAMES, LOAN_MAX, RENT_DEPOSIT_MONTHS, emi, toGameTime, type HomeListing, type OwnedHome } from '@ml/shared';
+import { FURNITURE, FURNITURE_BY_ID, FURNITURE_CATEGORIES, HOME_KIND_NAMES, LOAN_MAX, RENT_DEPOSIT_MONTHS, emi, toGameTime, type FurnitureCategory, type HomeListing, type OwnedHome } from '@ml/shared';
+import { BuildMode } from './BuildMode.ts';
 import type { Physics } from '../engine/Physics.ts';
 import type { Connection } from '../net/Connection.ts';
 import type { LocalPlayer } from '../player/LocalPlayer.ts';
@@ -22,6 +23,8 @@ export interface HomesHost {
   travel(to: THREE.Vector3): Promise<void> | void;
   toast(text: string): void;
   notify(text: string, kind?: string): void;
+  lockInput(on: boolean): void;
+  inputEnabled(): boolean;
 }
 
 const rs = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -36,6 +39,7 @@ export class Homes {
   listings: HomeListing[] = [];
   private byId = new Map<string, HomeListing>();
   private interior: FlatInterior;
+  readonly build: BuildMode;
   /** Listing whose flat we're standing in (or visiting). */
   private inside: HomeListing | null = null;
   private doorsAdded = false;
@@ -43,6 +47,16 @@ export class Homes {
   constructor(private host: HomesHost) {
     this.interior = new FlatInterior(host.physics);
     host.scene.add(this.interior.group);
+    this.build = new BuildMode({
+      ui: host.ui, state: host.state, interior: this.interior,
+      homeId: () => (this.owned() ? this.inside!.id : null),
+      layout: () => this.mine().find((h) => h.id === this.inside?.id)?.furniture ?? [],
+      lockInput: host.lockInput, toast: host.toast,
+    });
+    // B inside your own flat opens build mode.
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyB' && !e.repeat && !this.build.active && this.owned() && host.inputEnabled()) this.build.start();
+    });
     host.conn.on('homes', (m) => {
       this.listings = m.listings;
       this.byId = new Map(m.listings.map((l) => [l.id, l]));
@@ -52,9 +66,24 @@ export class Homes {
     this.addInside();
   }
 
+  indoors(p: THREE.Vector3) {
+    return this.interior.contains(p);
+  }
+
   /** Homes you can enter: your own and joint ones. */
   private mine(): OwnedHome[] {
     return [...(this.host.state.save.homes ?? []), ...(this.host.state.shared.homes ?? [])];
+  }
+
+  /** Id of the flat we're standing in (null outside any flat). */
+  get insideId(): string | null {
+    return this.inside && this.interior.contains(this.host.localPlayer().position) ? this.inside.id : null;
+  }
+
+  /** Street door of a listing. */
+  doorOf(id: string): THREE.Vector3 | null {
+    const l = this.byId.get(id);
+    return l ? new THREE.Vector3(l.x, 0, l.z) : null;
   }
 
   /** The Home marker on the map: the flat set as home, if any. */
@@ -101,33 +130,48 @@ export class Homes {
   }
 
   async enter(l: HomeListing) {
-    this.inside = l;
     this.interior.setView(l.sea);
     await this.host.travel(this.interior.spots.door.clone().add(new THREE.Vector3(-0.8, 0, -0.8)));
-    if (!this.owned()) this.host.toast(`Visiting ${l.name} (${HOME_KIND_NAMES[l.kind]}, floor ${l.floor}). Rent or buy it in the Homes app.`);
+    // Only now are we in the flat (update() forgets a flat we're not standing in).
+    this.inside = l;
+    this.build.renderLayout();
+    if (this.owned()) this.host.toast('Your flat. Press B to arrange furniture.');
+    else this.host.toast(`Visiting ${l.name} (${HOME_KIND_NAMES[l.kind]}, floor ${l.floor}). Rent or buy it in the Homes app.`);
   }
 
   private async leave() {
     const l = this.inside;
+    this.build.stop();
     this.inside = null;
+    this.build.renderLayout();
     if (l) await this.host.travel(new THREE.Vector3(l.x, 0, l.z));
   }
 
   update() {
     // Left by some other route (dev teleport, server move): forget the flat.
-    if (this.inside && !this.interior.contains(this.host.localPlayer().position) && this.host.localPlayer().position.distanceTo(this.interior.spots.door) > 40) this.inside = null;
+    if (this.inside && !this.interior.contains(this.host.localPlayer().position) && this.host.localPlayer().position.distanceTo(this.interior.spots.door) > 40) {
+      this.build.stop();
+      this.inside = null;
+      this.build.renderLayout();
+    }
+  }
+
+  /** Overhead camera while building. */
+  cameraOverride(camera: THREE.PerspectiveCamera) {
+    return this.build.cameraOverride(camera);
   }
 
   // ---------------------------------------------------------------- the Homes app
   private app(body: HTMLElement) {
-    let tab: 'list' | 'mine' = this.mine().length ? 'mine' : 'list';
+    let tab: 'list' | 'mine' | 'furnish' = this.mine().length ? 'mine' : 'list';
     let area = '';
+    let fcat: FurnitureCategory = FURNITURE_CATEGORIES[0];
     const render = () => {
       if (body.contains(document.activeElement) && document.activeElement?.tagName === 'SELECT') return;
       body.innerHTML = '';
       const tabs = document.createElement('div');
       tabs.className = 'field-row';
-      for (const [id, label] of [['list', 'Listings'], ['mine', 'My homes']] as const) {
+      for (const [id, label] of [['list', 'Listings'], ['mine', 'My homes'], ['furnish', 'Furnish']] as const) {
         const b = document.createElement('button');
         b.className = tab === id ? 'buy' : 'ghost';
         b.textContent = label;
@@ -139,6 +183,10 @@ export class Homes {
       }
       body.appendChild(tabs);
       if (tab === 'mine') return this.mineTab(body, render);
+      if (tab === 'furnish') return this.furnishTab(body, fcat, (c) => {
+        fcat = c;
+        render();
+      });
       const sel = document.createElement('select');
       sel.add(new Option('All areas', ''));
       for (const h of [...new Set(this.listings.map((l) => l.hood))]) sel.add(new Option(h, h, false, h === area));
@@ -194,6 +242,48 @@ export class Homes {
       });
     }
     return c;
+  }
+
+  private furnishTab(body: HTMLElement, cat: FurnitureCategory, setCat: (c: FurnitureCategory) => void) {
+    const stock = this.host.state.save.furnitureStorage ?? {};
+    const held = Object.entries(stock).filter(([, n]) => n > 0);
+    const note = document.createElement('p');
+    note.className = 'tip';
+    note.textContent = held.length
+      ? `In storage: ${held.map(([id, n]) => `${FURNITURE_BY_ID[id]?.name ?? id} ×${n}`).join(', ')}. Press B inside your own flat to place them.`
+      : 'Buy furniture here, then press B inside your own flat to place it.';
+    body.appendChild(note);
+    const sel = document.createElement('select');
+    for (const c of FURNITURE_CATEGORIES) sel.add(new Option(c, c, false, c === cat));
+    sel.onchange = () => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      setCat(sel.value as FurnitureCategory);
+    };
+    sel.style.cssText = 'width:100%;margin:6px 0;padding:8px;border-radius:9px';
+    body.appendChild(sel);
+    for (const def of FURNITURE.filter((d) => d.category === cat)) {
+      const c = document.createElement('div');
+      c.className = 'txn';
+      c.innerHTML = '<span><b></b><small></small></span><span class="right"></span>';
+      c.querySelector('b')!.textContent = `${def.icon} ${def.name}`;
+      c.querySelector('small')!.textContent = `${rs(def.price)} · ${def.w}×${def.d} m${def.wallOnly ? ' · against a wall' : ''}`;
+      const right = c.querySelector('.right')!;
+      const buy = (from: 'bank' | 'joint') => () => this.host.state.act({ k: 'buy_furniture', item: def.id, qty: 1, from });
+      const b = document.createElement('button');
+      b.className = 'buy';
+      b.textContent = 'Buy';
+      b.onclick = buy('bank');
+      right.appendChild(b);
+      if (this.host.state.shared.joint >= def.price) {
+        const j = document.createElement('button');
+        j.className = 'ghost';
+        j.textContent = 'Joint';
+        j.title = 'Pay from the joint account';
+        j.onclick = buy('joint');
+        right.append(' ', j);
+      }
+      body.appendChild(c);
+    }
   }
 
   private mineTab(body: HTMLElement, render: () => void) {

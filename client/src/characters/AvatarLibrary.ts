@@ -106,12 +106,12 @@ function subsetGeometry(src: THREE.BufferGeometry, mats: THREE.Material[], keep:
 }
 
 /** Body regions for recolouring: clothes only, could be bare skin (arms, legs, neck), always skin (hands). */
-const ZONE_CLOTH = 0, ZONE_MAYBE = 1, ZONE_SKIN = 2;
+export const ZONE_CLOTH = 0, ZONE_MAYBE = 1, ZONE_SKIN = 2;
 const zoneOfBone = (name: string) =>
   /Hand|Finger/i.test(name) ? ZONE_SKIN : /Forearm|UpperArm|Calf|Foot|Toe|Neck|Clavicle|Head/i.test(name) ? ZONE_MAYBE : ZONE_CLOTH;
 
 /** Per-vertex zone from the bone each vertex follows most. */
-function addSkinZones(geo: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
+export function addSkinZones(geo: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
   if (!si || !sw || geo.attributes.aZone) return;
   const zones = new Float32Array(si.count);
@@ -126,7 +126,7 @@ function addSkinZones(geo: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   geo.setAttribute('aZone', new THREE.BufferAttribute(zones, 1));
 }
 
-interface ClothInfo {
+export interface ClothInfo {
   /** Skin colour of this body texture (HSV), measured on the hands. */
   skin: THREE.Vector3;
   /** Main garment hue (0..1), for aiming colourways at real colours. */
@@ -148,7 +148,7 @@ const rgbToHsv = (r: number, g: number, b: number) => {
 
 /** Samples the body texture at hand vertices (skin) and clothing vertices (dominant hue). */
 const clothCache = new Map<string, Promise<ClothInfo>>();
-function measureCloth(key: string, tex: THREE.Texture | null | undefined, geo: THREE.BufferGeometry): Promise<ClothInfo> {
+export function measureCloth(key: string, tex: THREE.Texture | null | undefined, geo: THREE.BufferGeometry): Promise<ClothInfo> {
   const fallback: ClothInfo = { skin: new THREE.Vector3(0.06, 0.4, 0.7), clothHue: 0.6 };
   if (!tex) return Promise.resolve(fallback);
   let p = clothCache.get(key);
@@ -358,8 +358,11 @@ export class AvatarLibrary {
     return this.manifest.avatars[id] ?? this.manifest.animals[id];
   }
 
-  private loadTexture(url: string, srgb: boolean) {
-    const t = this.tex.load(url);
+  /** `waits` collects a promise that settles when the image has arrived (or failed), so callers can hold a character back until it has its colours. */
+  private loadTexture(url: string, srgb: boolean, waits?: Promise<void>[]) {
+    let done!: () => void;
+    waits?.push(new Promise<void>((r) => (done = r)));
+    const t = this.tex.load(url, () => done?.(), undefined, () => done?.());
     // UVs come from the original FBX (via GLTFExporter, unchanged), which expect flipped textures.
     t.flipY = true;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -373,8 +376,10 @@ export class AvatarLibrary {
     if (!p) {
       const e = this.entry(id);
       if (!e) return Promise.reject(new Error(`Unknown avatar ${id}`));
-      p = this.gltf.loadAsync(BASE + e.file).then((g) => {
+      p = this.gltf.loadAsync(BASE + e.file).then(async (g) => {
         const root = g.scene;
+        // A material whose colour map has not arrived yet draws black, so the template is not handed out until its maps are in.
+        const waits: Promise<void>[] = [];
         // Child avatars name their biped "Bip02"; the shared clips target "Bip01". Skeletons bind by
         // reference, so renaming is safe and lets every clip drive every avatar.
         root.traverse((o) => {
@@ -391,7 +396,7 @@ export class AvatarLibrary {
           const fixed = mats.map((mat) => {
             const spec = e.materials[mat.name] ?? {};
             const s = new THREE.MeshStandardMaterial({ name: mat.name, roughness: 0.75, metalness: 0 });
-            if (spec.map) s.map = this.loadTexture(BASE + e.dir + spec.map, true);
+            if (spec.map) s.map = this.loadTexture(BASE + e.dir + spec.map, true, waits);
             if (spec.normalMap) s.normalMap = this.loadTexture(BASE + e.dir + spec.normalMap, false);
             if (spec.alpha) {
               s.alphaTest = 0.45;
@@ -403,6 +408,7 @@ export class AvatarLibrary {
           });
           m.material = Array.isArray(m.material) ? fixed : fixed[0];
         });
+        await Promise.all(waits);
         return root;
       });
       this.templates.set(id, p);

@@ -1,6 +1,7 @@
 import { formatClock } from '@ml/shared';
 import type { MapRenderer } from './MapRenderer.ts';
 import type { MarkerInfo } from './Hud.ts';
+import { MapView } from './MapView.ts';
 
 interface AppDef {
   id: string;
@@ -8,6 +9,8 @@ interface AppDef {
   icon: string;
   bg: string;
   soon?: string;
+  /** Hidden on the home screen while this returns false. */
+  show?: () => boolean;
 }
 
 const APPS: AppDef[] = [
@@ -20,22 +23,32 @@ const APPS: AppDef[] = [
   { id: 'uber', name: 'Uber', icon: '🚕', bg: '#111' },
   { id: 'uts', name: 'UTS', icon: '🎫', bg: '#0d47a1' },
   { id: 'wheels', name: 'Wheels', icon: '🛵', bg: '#2e7d32' },
-  { id: 'food', name: 'Food', icon: '🍛', bg: '#e23744', soon: 'Phase 5' },
+  { id: 'food', name: 'Zappy Eats', icon: '🍛', bg: '#e23744' },
   { id: 'badhao', name: 'Badhao', icon: '📈', bg: '#00b386' },
   { id: 'homes', name: 'Homes', icon: '🏠', bg: '#f77f00' },
+  { id: 'wedding', name: 'Shaadi Planner', icon: '💒', bg: '#c2185b', show: () => Phone.weddingVisible() },
 ];
 
 /** Renders an app into its body element; may return a cleanup function. */
 export type AppRenderer = (body: HTMLElement, phone: Phone) => (() => void) | void;
 
-/** The in-game phone. Phase 1 ships the home screen and the Mindicator map. */
+/**
+ * The in-game phone: a handset that rises into the bottom-right corner (P, the phone button, or the
+ * touch button), the way a phone does in a game like GTA: a real phone shape at a fixed design size,
+ * scaled to fit the window, never a panel down one side. Home screen with wallpaper, clock and app
+ * grid; apps open inside the screen; the bar at the bottom goes home (and from home puts the phone
+ * away); P, Esc, the ⌄ button or a click outside the phone put it away.
+ */
 export class Phone {
+  /** Set by the Wedding app: true once the couple is engaged. */
+  static weddingVisible: () => boolean = () => false;
   private root: HTMLElement;
   private screen: HTMLElement;
   private statusTime: HTMLElement;
-  private mapCanvas?: HTMLCanvasElement;
-  private view = { x: 0, z: 0, scale: 0.35 };
-  private follow = true;
+  private homeClock: HTMLElement | null = null;
+  /** The Mindicator map while its tab is on screen. */
+  private mapView: MapView | null = null;
+  private mapViewShared: MapView | null = null;
   open = false;
   onOpenChange?: (open: boolean) => void;
   onToast?: (text: string) => void;
@@ -82,10 +95,34 @@ export class Phone {
   constructor(ui: HTMLElement, private map: MapRenderer, touch: boolean) {
     this.root = document.createElement('div');
     this.root.className = 'phone';
-    this.root.innerHTML = `<div class="screen"><div class="status"><span class="t"></span><span>📶 5G 🔋</span></div></div>`;
+    this.root.innerHTML = `
+      <div class="handset">
+        <i class="side vol1"></i><i class="side vol2"></i><i class="side pwr"></i>
+        <div class="screen">
+          <div class="status"><span class="t"></span><span class="island"></span><span class="sig">5G ▂▄▆ ▮▮▮▯</span></div>
+          <button class="put-away" title="Put the phone away (P or Esc)">⌄</button>
+          <button class="homebar" title="Home (on the home screen: put the phone away)"></button>
+        </div>
+      </div>`;
     this.screen = this.root.querySelector('.screen')!;
     this.statusTime = this.root.querySelector('.t')!;
     ui.appendChild(this.root);
+    this.root.querySelector<HTMLButtonElement>('.put-away')!.onclick = () => this.setOpen(false);
+    this.root.querySelector<HTMLButtonElement>('.homebar')!.onclick = () => (this.currentApp ? this.showHome() : this.setOpen(false));
+    // A real phone size, scaled to the window (design size 360 x 760).
+    const fit = () => {
+      const s = Math.max(0.42, Math.min(1, (window.innerHeight - 28) / 760, (window.innerWidth * 0.62) / 372));
+      this.root.style.setProperty('--ps', String(s));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    // Clicking anywhere outside the phone puts it away (not on the buttons that open things, though).
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.open) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || this.root.contains(t) || t.closest?.('.phone-btn, .touch-btns, .modal, .dialogue, .bigmap, .call, .toast')) return;
+      this.setOpen(false);
+    }, true);
 
     if (!touch) {
       const btn = document.createElement('button');
@@ -106,13 +143,16 @@ export class Phone {
   setOpen(open: boolean) {
     this.open = open;
     this.root.classList.toggle('open', open);
-    if (!open) this.showHome();
+    // Redraw the home screen on opening too: apps like the Shaadi Planner appear with the relationship stage.
+    if (!open || !this.currentApp) this.showHome();
     this.onOpenChange?.(open);
   }
 
   tick(gameMinutes: number) {
-    this.statusTime.textContent = formatClock(gameMinutes);
-    if (this.open && this.mapCanvas) this.drawMap();
+    const t = formatClock(gameMinutes);
+    this.statusTime.textContent = t;
+    if (this.homeClock) this.homeClock.textContent = t;
+    if (this.open && this.mapView) this.mapView.draw();
   }
 
   private clearScreen() {
@@ -120,8 +160,9 @@ export class Phone {
     this.cleanup = null;
     this.tabCleanup?.();
     this.tabCleanup = null;
-    this.screen.querySelectorAll(':scope > :not(.status)').forEach((n) => n.remove());
-    this.mapCanvas = undefined;
+    this.screen.querySelectorAll(':scope > :not(.status):not(.homebar):not(.put-away)').forEach((n) => n.remove());
+    this.mapView = null;
+    this.homeClock = null;
   }
 
   showHomeScreen() {
@@ -133,14 +174,24 @@ export class Phone {
     this.currentApp = null;
     const home = document.createElement('div');
     home.className = 'home';
+    const clock = document.createElement('div');
+    clock.className = 'home-clock';
+    clock.innerHTML = `<b></b><small>Mumbai · ${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</small>`;
+    this.homeClock = clock.querySelector('b');
+    this.homeClock!.textContent = this.statusTime.textContent;
+    home.appendChild(clock);
+    const grid = document.createElement('div');
+    grid.className = 'home-grid';
+    home.appendChild(grid);
     for (const a of APPS) {
+      if (a.show && !a.show()) continue;
       const b = document.createElement('button');
       b.className = 'app-icon' + (a.soon ? ' soon' : '');
       b.dataset.app = a.id;
       b.innerHTML = `<i style="background:${a.bg}">${a.icon}</i>${a.name}`;
       this.drawBadge(b.querySelector('i')!, this.badges.get(a.id) ?? 0);
       b.onclick = () => (a.soon ? this.onToast?.(`${a.name} arrives in ${a.soon}`) : this.openApp(a.id));
-      home.appendChild(b);
+      grid.appendChild(b);
     }
     this.screen.appendChild(home);
   }
@@ -180,7 +231,7 @@ export class Phone {
     const show = (tab: string) => {
       tabs.forEach((t) => t.classList.toggle('on', t.dataset.tab === tab));
       body.innerHTML = '';
-      this.mapCanvas = undefined;
+      this.mapView = null;
       this.tabCleanup?.();
       this.tabCleanup = null;
       if (tab === 'map') this.buildMapTab(body);
@@ -194,120 +245,16 @@ export class Phone {
   private buildMapTab(body: HTMLElement) {
     const wrap = document.createElement('div');
     wrap.className = 'mind-map';
-    const c = document.createElement('canvas');
+    this.mapViewShared ??= new MapView(this.map, () => this.markers(), () => this.extraMarkers());
+    const mv = this.mapViewShared;
     const fab = document.createElement('button');
     fab.className = 'fab';
     fab.textContent = '◎';
     fab.title = 'Centre on me';
-    fab.onclick = () => (this.follow = true);
-    wrap.append(c, fab);
+    fab.onclick = () => (mv.follow = true);
+    wrap.append(mv.canvas, fab);
     body.appendChild(wrap);
-    this.mapCanvas = c;
-    this.follow = true;
-
-    // Pan with drag, zoom with wheel or pinch.
-    const pointers = new Map<number, { x: number; y: number }>();
-    let pinchDist = 0;
-    c.addEventListener('pointerdown', (e) => {
-      c.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    });
-    c.addEventListener('pointermove', (e) => {
-      const prev = pointers.get(e.pointerId);
-      if (!prev) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (pinchDist) this.zoomBy(d / pinchDist);
-        pinchDist = d;
-        return;
-      }
-      this.follow = false;
-      this.view.x -= (e.clientX - prev.x) / this.view.scale;
-      this.view.z -= (e.clientY - prev.y) / this.view.scale;
-    });
-    const up = (e: PointerEvent) => {
-      pointers.delete(e.pointerId);
-      pinchDist = 0;
-    };
-    c.addEventListener('pointerup', up);
-    c.addEventListener('pointercancel', up);
-    c.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2);
-    });
-  }
-
-  private zoomBy(f: number) {
-    this.view.scale = Math.min(4, Math.max(0.05, this.view.scale * f));
-  }
-
-  private drawMap() {
-    const c = this.mapCanvas!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = c.clientWidth, h = c.clientHeight;
-    if (!w || !h) return;
-    if (c.width !== Math.round(w * dpr)) {
-      c.width = Math.round(w * dpr);
-      c.height = Math.round(h * dpr);
-    }
-    const markers = this.markers();
-    if (this.follow && markers[0]) {
-      this.view.x = markers[0].x;
-      this.view.z = markers[0].z;
-    }
-    const ctx = c.getContext('2d')!;
-    const s = this.view.scale * dpr;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#e8e2d4';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.setTransform(s, 0, 0, s, c.width / 2 - this.view.x * s, c.height / 2 - this.view.z * s);
-    const halfW = c.width / 2 / s, halfH = c.height / 2 / s;
-    this.map.draw(ctx, s, { x0: this.view.x - halfW, z0: this.view.z - halfH, x1: this.view.x + halfW, z1: this.view.z + halfH });
-    this.map.drawStations(ctx, s, this.view.scale > 0.15);
-    for (const e of this.extraMarkers()) {
-      ctx.fillStyle = e.color;
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 2 / s;
-      ctx.beginPath();
-      ctx.arc(e.x, e.z, 7 / s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (e.label && this.view.scale > 0.12) {
-        ctx.font = `700 ${11 / s}px Inter, sans-serif`;
-        ctx.fillStyle = '#111';
-        ctx.fillText(e.label, e.x + 10 / s, e.z + 4 / s);
-      }
-    }
-    for (const m of markers) {
-      ctx.save();
-      ctx.translate(m.x, m.z);
-      ctx.rotate(-m.yaw + Math.PI);
-      ctx.scale(1 / s, 1 / s);
-      ctx.fillStyle = m.color;
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(10, 10);
-      ctx.lineTo(0, 5);
-      ctx.lineTo(-10, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-      if (m.label) {
-        ctx.save();
-        ctx.font = `800 ${12 / s}px Inter, sans-serif`;
-        ctx.lineWidth = 3 / s;
-        ctx.strokeStyle = '#fff';
-        ctx.fillStyle = m.color;
-        ctx.strokeText(m.label, m.x + 14 / s, m.z + 4 / s);
-        ctx.fillText(m.label, m.x + 14 / s, m.z + 4 / s);
-        ctx.restore();
-      }
-    }
+    this.mapView = mv;
   }
 
   private buildTrainsTab(body: HTMLElement) {
@@ -342,14 +289,8 @@ export class Phone {
         row.innerHTML = `<span><b></b><br><small>${kind}</small></span><small>${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'}</small>`;
         row.querySelector('b')!.textContent = s.n;
         row.onclick = () => {
-          this.view.x = s.x;
-          this.view.z = s.z;
-          this.view.scale = 0.6;
-          this.follow = false;
           (this.root.querySelector('.mind-tabs button[data-tab="map"]') as HTMLButtonElement).click();
-          this.follow = false;
-          this.view.x = s.x;
-          this.view.z = s.z;
+          this.mapViewShared?.centre(s.x, s.z, 0.6);
         };
         items.appendChild(row);
       }

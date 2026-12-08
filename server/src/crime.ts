@@ -1,7 +1,7 @@
 import {
   CRIMES, DETECTION_MIN, FENCE_RATE, HAWALA_CUT, JAIL_ORIGIN, JAIL_SPOTS, JAIL_WAGE, LEGAL_AID_FEE, PICKPOCKET_CASH, PICKPOCKET_PHONE_CHANCE,
-  QUEST_BY_ID, SHOP_STOCK, ITEMS, SMUGGLING_MINUTES, SMUGGLING_PAY, STOLEN_VALUES, STORY_BAIL, VISITOR_PASS, WANTED_DECAY_MIN, BRIBE_PER_STAR,
-  NPCS, attemptChance, fightChance, fineFor, inJailArea, isVisitingHours, jailSlot, toGameTime,
+  QUEST_BY_ID, SHOP_STOCK, ITEMS, SMUGGLING_MINUTES, SMUGGLING_PAY, STOLEN_VALUES, STORY_BAIL, VISITOR_PASS, WANTED_DECAY_MIN, BRIBE_PER_STAR, RAID_WARNING_SECONDS, HIGH_STAR_DECAY_FACTOR,
+  NPCS, attemptChance, fightChance, fineFor, inChawlRoom, inFlat, inJailArea, isVisitingHours, jailSlot, toGameTime,
   type ActionReq, type CrimeKind, type JailTerm, type PlayerSave,
 } from '@ml/shared';
 import type { GameEvent } from './events.ts';
@@ -52,7 +52,7 @@ export class CrimeModule implements ServerModule {
   }
 
   // ---------------------------------------------------------------- state broadcast
-  private sendPolice(s: PlayerSave, state?: 'clear' | 'search' | 'chase' | 'arrest') {
+  private sendPolice(s: PlayerSave, state?: 'clear' | 'search' | 'chase' | 'arrest' | 'raid') {
     const w = s.crime.wanted;
     this.host.broadcast({ t: 'police', who: s.id, wanted: w, state: state ?? (w === 0 ? 'clear' : w >= 2 ? 'chase' : 'search') });
   }
@@ -125,7 +125,14 @@ export class CrimeModule implements ServerModule {
   // ---------------------------------------------------------------- arrest and release
   arrest(s: PlayerSave, kind: CrimeKind, story = false) {
     if (s.crime.jail) return;
+    this.raids.delete(s.id);
     const before = s.crime.wanted;
+    // A raid takes the black money in the house (decided here from the save, once: the jail check above stops a repeat).
+    const seized = kind === 'raid' ? Math.max(0, Math.floor(s.crime.dirty)) : 0;
+    if (seized > 0) {
+      s.stats.raid_seized = (s.stats.raid_seized ?? 0) + seized;
+      this.host.notify(s.id, `The police found ₹${seized.toLocaleString('en-IN')} of black money and took it.`, 'warn');
+    }
     // Cash and dirty money on you are seized; the bank is safe.
     if (s.money > 0) this.host.txn(s, 'Seized by police', -s.money, 'cash');
     s.money = 0;
@@ -192,6 +199,38 @@ export class CrimeModule implements ServerModule {
     this.host.dirty(s.id);
   }
 
+  // ---------------------------------------------------------------- raid
+  /** Real-time start of each home raid warning, by player. */
+  private raids = new Map<string, number>();
+
+  /** At five stars inside your own home: a knock, a 20-second warning, then arrest at the door. */
+  private raidCheck(s: PlayerSave) {
+    const c = s.crime;
+    // Only a home counts: your chawl room or a flat. (Any interior used to: walking into the mall or a
+    // restaurant at five stars started a "home raid".)
+    const home = inChawlRoom(s.position[0], s.position[2]) || inFlat(s.position[0], s.position[2]);
+    const on = c.wanted >= 5 && !c.jail && home;
+    const started = this.raids.get(s.id);
+    if (!on) {
+      if (started != null) {
+        this.raids.delete(s.id);
+        this.sendPolice(s);
+        this.host.notify(s.id, 'The constables at the door give up and leave.', 'info');
+      }
+      return;
+    }
+    if (started == null) {
+      this.raids.set(s.id, Date.now());
+      this.sendPolice(s, 'raid');
+      this.host.notify(s.id, `🚨 Police! Open the door! You have ${RAID_WARNING_SECONDS} seconds.`, 'warn');
+      return;
+    }
+    if (Date.now() - started >= RAID_WARNING_SECONDS * 1000) {
+      this.arrest(s, 'raid');
+      this.host.dirty(s.id);
+    }
+  }
+
   // ---------------------------------------------------------------- tick
   tick(dGame: number) {
     if (dGame <= 0) return;
@@ -199,10 +238,10 @@ export class CrimeModule implements ServerModule {
     for (const id of this.host.onlineIds()) {
       const s = this.host.players[id];
       const c = s.crime;
-      // Stars fade out of police sight (faster at home); 4★+ needs the story or a bribe.
-      if (c.wanted > 0 && c.wanted < 4) {
+      // Stars fade out of police sight (faster at home). 4★ and 5★ fade too, but twice as slowly: there is always a way out that isn't jail.
+      if (c.wanted > 0) {
         const atHome = s.position[0] > 50000 && !inJailArea(s.position[0], s.position[2]);
-        const every = atHome ? WANTED_DECAY_MIN / 2 : WANTED_DECAY_MIN;
+        const every = (atHome ? WANTED_DECAY_MIN / 2 : WANTED_DECAY_MIN) * (c.wanted >= 4 ? HIGH_STAR_DECAY_FACTOR : 1);
         if (now - Math.max(c.seenAt, c.wantedAt) >= every) {
           c.wanted--;
           c.wantedAt = now;
@@ -211,6 +250,7 @@ export class CrimeModule implements ServerModule {
           this.host.dirty(id);
         }
       }
+      this.raidCheck(s);
       const j = c.jail;
       if (!j) continue;
       // The jail feeds you at breakfast, lunch and dinner (plain, but enough).

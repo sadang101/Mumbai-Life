@@ -15,8 +15,8 @@ export interface FootpathSinks {
 }
 
 /** Atlas rows (v ranges, padded against filtering bleed): plain concrete below, painted above. */
-const KERB_PLAIN: [number, number] = [0.03, 0.47];
-const KERB_PAINTED: [number, number] = [0.53, 0.97];
+export const KERB_PLAIN: [number, number] = [0.03, 0.47];
+export const KERB_PAINTED: [number, number] = [0.53, 0.97];
 
 /** Road surface height (ribbons are drawn at 0.04). */
 const ROAD_Y = 0.04;
@@ -122,7 +122,7 @@ export function buildFootpaths(
 }
 
 /** Horizontal quad facing up, whatever the winding of the input. */
-function hquad(b: GeoSink, ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number, y: number) {
+export function hquad(b: GeoSink, ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number, y: number) {
   const s = b.count;
   b.vert(ax, y, az, 0, 1, 0, ax / 2, az / 2);
   b.vert(bx, y, bz, 0, 1, 0, bx / 2, bz / 2);
@@ -135,7 +135,7 @@ function hquad(b: GeoSink, ax: number, az: number, bx: number, bz: number, cx: n
 }
 
 /** Vertical quad from (x0,z0) to (x1,z1), facing (fx, fz). */
-function vquad(b: GeoSink, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, fx: number, fz: number, u0: number, u1: number, v: [number, number] = KERB_PLAIN) {
+export function vquad(b: GeoSink, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, fx: number, fz: number, u0: number, u1: number, v: [number, number] = KERB_PLAIN) {
   const dx = x1 - x0, dz = z1 - z0;
   if (dx * dx + dz * dz < 1e-6) return;
   const l = Math.hypot(fx, fz) || 1;

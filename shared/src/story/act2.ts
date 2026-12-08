@@ -90,12 +90,13 @@ const dialogues: DialogueDef[] = [
 
 const scenes: SceneDef[] = [
   {
-    id: 'sc_marine', place: 'marine_drive', radius: 40,
+    // The sea is west of Marine Drive (-x): every shot looks out over it.
+    id: 'sc_marine', place: 'marine_drive', radius: 40, turn: 0,
     shots: [
-      { dur: 5, cam: { from: [-30, 14, 40], to: [-10, 8, 18] }, look: [10, 2, -40], line: { name: '', t: 'Marine Drive, 9 PM. The whole city seems to come here to breathe.' } },
-      { dur: 5, cam: { from: [6, 1.6, 6], to: [4, 1.8, 2] }, look: [-12, 1, -6], actors: [
-        { id: 'corn', avatar: 'm_kurta', at: [3, -4], yaw: 2.4, anim: 'work' },
-        { id: 'couple', avatar: 'f_dress', at: [-5, 2], yaw: 0.6, anim: 'talk' },
+      { dur: 5, cam: { from: [40, 16, 24], to: [22, 9, 10] }, look: [-70, 0, -20], line: { name: '', t: 'Marine Drive, 9 PM. The whole city seems to come here to breathe.' } },
+      { dur: 5, cam: { from: [4.5, 1.7, -2.6], to: [3.2, 1.8, -1.8] }, look: [-40, 1, 3], actors: [
+        { id: 'corn', avatar: 'm_kurta', at: [1.5, -3.5], yaw: 4.2, anim: 'work' },
+        { id: 'couple', avatar: 'f_dress', at: [-2.5, 1.5], yaw: 4.6, anim: 'talk' },
       ], line: { name: '', t: 'Couples on the sea wall. A corn seller fanning his coals. The tide coming in.' } },
     ],
   },

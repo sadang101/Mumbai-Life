@@ -31,6 +31,19 @@ export interface SceneDef {
   place: string;
   /** Start when the player (and, for co-op quests, the partner) is this close to the place. */
   radius?: number;
+  /**
+   * Fixed orientation (radians) for scenes that must face something in particular (the sea). Without it
+   * the game turns the scene to whichever of four directions gives the most open view.
+   */
+  turn?: number;
+  /**
+   * Or face a place: the scene's +z (the side the cameras are written on) points towards this place,
+   * so the cameras look away from it. Used where the set was built facing something (the dock yard
+   * opens towards the dock gate). 'road' faces the nearest road instead (a set built along a kerb).
+   */
+  face?: string;
+  /** Vehicles parked in the scene for as long as it plays (a van at the gate, police jeeps). */
+  vehicles?: { kind: 'hatch' | 'sedan' | 'suv' | 'taxi' | 'auto' | 'police'; at: [number, number]; yaw?: number; color?: number }[];
   shots: SceneShot[];
 }
 

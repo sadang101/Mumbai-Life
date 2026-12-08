@@ -14,7 +14,11 @@
     "passcode": "npm run passcode -w server --",
     "map:fetch": "node tools/osm/fetch.mjs",
     "map:build": "node tools/osm/build.mjs",
-    "typecheck": "tsc -p shared && tsc -p server && tsc -p client"
+    "test": "npm test -w server",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client",
+    "backup": "npm run backup -w server --",
+    "backup:list": "npm run backup:list -w server",
+    "restore": "npm run restore -w server --"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

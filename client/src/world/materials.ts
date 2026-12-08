@@ -224,6 +224,38 @@ function facadeCanvases(style: number, seed: number) {
   return { map: c, emissive: e, rough: rgh };
 }
 
+/**
+ * Carved windows without extra triangles: where the roughness map marks a window (dark), the glass is
+ * drawn `depth` metres behind the wall. The texture is looked up where the view ray meets that sunken
+ * plane; if the ray hits the opening's side first (the lookup lands on wall), that pixel is the reveal,
+ * drawn as shadowed wall. Walls are textured FACADE_TILE_W x FACADE_TILE_H metres per uv unit.
+ */
+function recessWindows(m: THREE.MeshStandardMaterial, depth: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.winDepth = { value: depth };
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', `uniform float winDepth;
+void main() {`)
+      .replace('#include <map_fragment>', `
+  // Tangent frame from screen derivatives (outside any branch: derivatives need uniform control flow)
+  vec3 wq0 = dFdx(-vViewPosition), wq1 = dFdy(-vViewPosition);
+  vec2 wst0 = dFdx(vMapUv), wst1 = dFdy(vMapUv);
+  vec3 wN = normalize(vNormal);
+  vec3 wq1p = cross(wq1, wN), wq0p = cross(wN, wq0);
+  vec3 wT = normalize(wq1p * wst0.x + wq0p * wst1.x + 1e-6), wB = normalize(wq1p * wst0.y + wq0p * wst1.y + 1e-6);
+  vec3 wV = normalize(vViewPosition);
+  vec2 fUv = vMapUv;
+  float reveal = 0.0;
+  if (textureGrad(roughnessMap, vMapUv, wst0, wst1).g < 0.5) {
+    float vn = max(dot(wV, wN), 0.2);
+    fUv = vMapUv - vec2(dot(wV, wT), dot(wV, wB)) / vn * winDepth / vec2(${FACADE_TILE_W.toFixed(1)}, ${FACADE_TILE_H.toFixed(1)});
+    reveal = step(0.5, textureGrad(roughnessMap, fUv, wst0, wst1).g);
+  }
+  diffuseColor *= textureGrad(map, fUv, wst0, wst1) * (1.0 - 0.45 * reveal);`)
+      .replace('texture2D( emissiveMap, vEmissiveMapUv )', 'textureGrad( emissiveMap, fUv, wst0, wst1 ) * (1.0 - reveal)');
+  };
+}
+
 function roofCanvas() {
   const [c, ctx] = canvas(256, 256);
   noise(ctx, 256, 256, [150, 148, 142], 30, 31);
@@ -233,8 +265,25 @@ function roofCanvas() {
 
 function groundCanvas() {
   const [c, ctx] = canvas(512, 512);
-  noise(ctx, 512, 512, [128, 120, 106], 30, 41);
-  speckle(ctx, 512, 512, 900, ['#5d5446', '#8f8471', '#6b6a4c', '#a59a86'], 5, 42);
+  // Worn city ground (packed earth and old concrete). The earlier lighter brown read as beach sand
+  // under the midday sun and made the whole city look like a desert from above.
+  noise(ctx, 512, 512, [94, 91, 85], 26, 41);
+  // Large soft patches (damp earth, oil stains, newer cement) break up the 24 m repeat. Each is drawn
+  // five times so it wraps across the tile edges.
+  const r = rand(43);
+  for (let i = 0; i < 44; i++) {
+    const x = r() * 512, y = r() * 512, rad = 28 + r() * 86;
+    const rgb = r() < 0.6 ? '50,48,44' : '146,142,132';
+    const a = 0.14 + r() * 0.12;
+    for (const [ox, oy] of [[0, 0], [512, 0], [-512, 0], [0, 512], [0, -512]]) {
+      const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+      g.addColorStop(0, `rgba(${rgb},${a})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+    }
+  }
+  speckle(ctx, 512, 512, 1100, ['#48453f', '#7b786e', '#5a584b', '#8c887c'], 4, 42);
   return c;
 }
 
@@ -255,14 +304,21 @@ function gravelCanvas() {
 function waterNormalCanvas() {
   const [c, ctx] = canvas(256, 256);
   const img = ctx.createImageData(256, 256);
+  // A tileable wave height field, turned into real normals (slopes in R/G, up in B). Writing the height
+  // itself into R=G=B made half the sea's normals point into the water: hard light/dark "camouflage" bands.
+  const h = (x: number, y: number) =>
+    Math.sin((x / 256) * Math.PI * 8 + Math.sin((y / 256) * Math.PI * 4) * 1.5) * 0.35 +
+    Math.sin((y / 256) * Math.PI * 12 + Math.cos((x / 256) * Math.PI * 6) * 2) * 0.25 +
+    Math.sin(((x + y) / 256) * Math.PI * 18) * 0.12;
+  const k = 3; // slope strength
   for (let y = 0; y < 256; y++) {
     for (let x = 0; x < 256; x++) {
-      const v =
-        Math.sin((x / 256) * Math.PI * 8 + Math.sin((y / 256) * Math.PI * 4) * 1.5) * 0.35 +
-        Math.sin((y / 256) * Math.PI * 12 + Math.cos((x / 256) * Math.PI * 6) * 2) * 0.25 +
-        Math.sin(((x + y) / 256) * Math.PI * 18) * 0.12;
+      const nx = -(h(x + 1, y) - h(x - 1, y)) * k, ny = (h(x, y + 1) - h(x, y - 1)) * k;
+      const len = Math.hypot(nx, ny, 1);
       const i = (y * 256 + x) * 4;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = (v * 0.5 + 0.5) * 255;
+      img.data[i] = (nx / len * 0.5 + 0.5) * 255;
+      img.data[i + 1] = (ny / len * 0.5 + 0.5) * 255;
+      img.data[i + 2] = (1 / len * 0.5 + 0.5) * 255;
       img.data[i + 3] = 255;
     }
   }
@@ -277,6 +333,10 @@ export interface Materials {
   roadPlain: THREE.MeshStandardMaterial;
   footway: THREE.MeshStandardMaterial;
   facades: THREE.MeshStandardMaterial[];
+  /** Building entrance doors (vertex-coloured). */
+  door: THREE.MeshStandardMaterial;
+  /** Window grilles and balcony rails: see-through bars, one texture tile per 0.5 m (vertex-coloured). */
+  grille: THREE.MeshStandardMaterial;
   roof: THREE.MeshStandardMaterial;
   ground: THREE.MeshStandardMaterial;
   grass: THREE.MeshStandardMaterial;
@@ -293,6 +353,8 @@ export interface Materials {
   props: PropAssets;
   /** 0 = full day, 1 = full night. Drives lit windows. */
   setNight(n: number): void;
+  /** 0 = dry, 1 = soaked (monsoon): roads and pavements go darker and glossy. */
+  setWet(w: number): void;
   tickWater(t: number): void;
 }
 
@@ -327,7 +389,10 @@ export function createMaterials(): Materials {
       vertexColors: true,
     });
   });
+  // Office glass sits nearly flush; plastered walls have deep window openings.
+  facades.forEach((m, style) => recessWindows(m, style === 2 ? 0.12 : 0.3));
 
+  let wetNow = 0;
   const roofTex = tex(roofCanvas());
   const roof = new THREE.MeshStandardMaterial({ map: roofTex, roughness: 0.95, vertexColors: true });
 
@@ -358,14 +423,36 @@ export function createMaterials(): Materials {
 
   const props = createProps(footway.map!);
 
+  const door = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
+  // Vertical bars every 12.5 cm and a rail every 25 cm; the left column is solid bar, for caps.
+  const [gc, gctx] = canvas(64, 64);
+  gctx.fillStyle = '#fff';
+  for (let x = 0; x < 64; x += 16) gctx.fillRect(x, 0, 3, 64);
+  gctx.fillRect(0, 0, 64, 3);
+  gctx.fillRect(0, 32, 64, 3);
+  const grille = new THREE.MeshStandardMaterial({ map: tex(gc), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 });
+
   return {
-    roadMajor, roadMinor, roadPlain, footway, facades, roof, ground, grass, pitch, sand, ballast, rail, platform, water, creek, tank, trunk, leaves, props,
+    roadMajor, roadMinor, roadPlain, footway, facades, door, grille, roof, ground, grass, pitch, sand, ballast, rail, platform, water, creek, tank, trunk, leaves, props,
     setNight(n) {
       for (const f of facades) f.emissiveIntensity = n * 1.6;
       props.setNight(n);
     },
     tickWater(t) {
       waterNormal.offset.set(t * 0.004, t * 0.0025);
+    },
+    setWet(w) {
+      if (Math.abs(w - wetNow) < 0.01) return;
+      wetNow = w;
+      // Wet asphalt is darker and nearly a mirror; paving less so. Colour multiplies the texture.
+      for (const m of [roadMajor, roadMinor, roadPlain]) {
+        // Glossy but not a mirror: a mirror reflects the bright sky and reads as white glare.
+        m.roughness = 0.92 - 0.4 * w;
+        m.color.setScalar(1 - 0.42 * w);
+      }
+      footway.roughness = 0.92 - 0.25 * w;
+      footway.color.setScalar(1 - 0.28 * w);
+      ground.color.setScalar(1 - 0.25 * w);
     },
   };
 }

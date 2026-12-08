@@ -6,8 +6,19 @@ export type Rapier = typeof RAPIER;
 const PED_BIT = 0x0002;
 /** Interaction groups: high 16 bits = membership, low 16 bits = filter. */
 const PED_GROUPS = ((PED_BIT << 16) | 0xffff) >>> 0;
-/** Rays that ignore pedestrians. */
-const SOLID_RAY = ((0xffff << 16) | (0xffff & ~PED_BIT)) >>> 0;
+/** The player's capsule. */
+const PLAYER_BIT = 0x0001;
+/** Ragdoll body parts (characters/Ragdoll.ts), and the floor only they stand on. */
+const RAGDOLL_BIT = 0x0004;
+const RAGDOLL_FLOOR_BIT = 0x0008;
+/** Ragdoll parts hit the world and their floor; not each other, walkers or the player's capsule. */
+export const RAGDOLL_GROUPS = ((RAGDOLL_BIT << 16) | (0xffff & ~RAGDOLL_BIT & ~PED_BIT & ~PLAYER_BIT)) >>> 0;
+/** Most streets are flat ground with no collider (walking checks the height); ragdolls land on this. */
+export const RAGDOLL_FLOOR_GROUPS = ((RAGDOLL_FLOOR_BIT << 16) | RAGDOLL_BIT) >>> 0;
+/** The player's capsule, and what its movement collides with: everything except ragdolls and their floor. */
+export const PLAYER_GROUPS = ((PLAYER_BIT << 16) | (0xffff & ~RAGDOLL_BIT & ~RAGDOLL_FLOOR_BIT)) >>> 0;
+/** Rays that ignore pedestrians, ragdolls and the ragdoll floor. */
+const SOLID_RAY = ((0xffff << 16) | (0xffff & ~PED_BIT & ~RAGDOLL_BIT & ~RAGDOLL_FLOOR_BIT)) >>> 0;
 
 export class Physics {
   static async create() {
@@ -25,8 +36,11 @@ export class Physics {
     return body;
   }
 
-  addStaticBox(cx: number, cy: number, cz: number, hx: number, hy: number, hz: number) {
-    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(cx, cy, cz));
+  /** A fixed box. `yaw` turns it about the vertical axis (radians), for props that don't sit square to the map. */
+  addStaticBox(cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, yaw = 0) {
+    const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(cx, cy, cz);
+    if (yaw) desc.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+    const body = this.world.createRigidBody(desc);
     this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz), body);
     return body;
   }

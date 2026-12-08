@@ -20,6 +20,35 @@ export interface AppsContext {
   /** Starts/stops a shift job at its workplace (validated by distance in the game). */
   shift: (on: boolean) => void;
   shiftHint: () => string;
+  /** Is the other player in the game right now? (Chapters for two wait for them.) */
+  partnerOnline?: () => boolean;
+}
+
+/**
+ * Chapters that are next in line but not open yet, with the reason in plain words. Without this the
+ * Diary only said "nothing urgent", and a quiet stretch looked exactly like a broken game.
+ */
+function comingUp(ctx: AppsContext): { title: string; chapter: string; why: string }[] {
+  const s = ctx.state.save;
+  const t = toGameTime(ctx.gameMinutes());
+  const hour12 = (h: number) => `${((h + 11) % 12) + 1} ${h % 24 < 12 ? 'AM' : 'PM'}`;
+  const out: { title: string; chapter: string; why: string }[] = [];
+  for (const q of QUESTS) {
+    if (q.id.startsWith('dev_') || s.quests[q.id]) continue;
+    if (!(q.who === 'each' || q.who === 'both' || q.who === ctx.me)) continue;
+    const r = q.requires ?? {};
+    // Only chapters whose earlier chapters are done: the rest are further away than "next".
+    if (r.quests && !r.quests.every((id) => s.quests[id]?.done && !s.quests[id]?.skipped)) continue;
+    if (r.any && !r.any.some((id) => s.quests[id]?.done)) continue;
+    if (r.flag && !s.flags[r.flag]) continue;
+    if (r.notFlag && s.flags[r.notFlag]) continue;
+    const why: string[] = [];
+    if (r.day && t.day < r.day) why.push(`from Day ${r.day}`);
+    if (r.hour && (t.hour < r.hour[0] || t.hour >= r.hour[1])) why.push(`between ${hour12(r.hour[0])} and ${hour12(r.hour[1])}`);
+    if (q.who === 'both' && !q.solo && ctx.partnerOnline && !ctx.partnerOnline()) why.push(`when ${ctx.partnerName} is online`);
+    if (why.length) out.push({ title: q.title, chapter: q.chapter, why: why.join(', ') });
+  }
+  return out.slice(0, 6);
 }
 
 function el(html: string) {
@@ -36,12 +65,12 @@ export function bankApp(ctx: AppsContext) {
       const save = s.save;
       body.innerHTML = '';
       body.appendChild(el(`<div class="bank-card"><small>Savings account</small><b>${rupees(save.bank)}</b><span>Cash in wallet: ${rupees(save.money)}</span></div>`));
+      // Extra cards from other systems (Legal and black money: client/src/game/CrimeClient.ts). The Legal card goes first: when
+      // someone is in jail, paying bail has to be the first thing in the Bank app.
+      const extras = bankExtras.map((extra) => extra()).filter((c): c is HTMLElement => !!c);
+      for (const card of extras) if (card.classList.contains('legal-card')) body.appendChild(card);
       body.appendChild(jointCard(s, ctx.partnerName));
-      // Extra cards from other systems (Legal and black money: client/src/game/CrimeClient.ts).
-      for (const extra of bankExtras) {
-        const card = extra();
-        if (card) body.appendChild(card);
-      }
+      for (const card of extras) if (!card.classList.contains('legal-card')) body.appendChild(card);
 
       const send = el(`<div class="card"><h4>Send money (UPI)</h4>
         <div class="field-row"><select><option value="${ctx.partnerId}">${ctx.partnerName}</option>${ctx.me === 'sarang' && save.flags.aaji_sick ? '<option value="home">Aaji (Nashik)</option>' : '<option value="home">Family back home</option>'}</select>
@@ -149,7 +178,7 @@ export function diaryApp(ctx: AppsContext) {
       body.innerHTML = '';
       const active = s.activeQuests();
       body.appendChild(el('<h4 class="section">Now</h4>'));
-      if (!active.length) body.appendChild(el('<p class="tip">Nothing urgent. Live a little: work, eat, explore. New chapters unlock with time.</p>'));
+      if (!active.length) body.appendChild(el('<p class="tip">Nothing urgent. Live a little: work, eat, explore.</p>'));
       for (const a of active) {
         const card = el(`<div class="card quest"><small></small><h4></h4><p class="tip"></p><div class="objective"></div></div>`);
         card.querySelector('small')!.textContent = `${a.q.chapter}${a.q.side ? ' · side' : ''}`;
@@ -158,6 +187,17 @@ export function diaryApp(ctx: AppsContext) {
         const step = a.step as { text: string; tasks?: number };
         card.querySelector('.objective')!.textContent = `▸ ${fillText(step.text, ctx.meName, ctx.partnerName)}${step.tasks ? ` (${a.count}/${step.tasks})` : ''}`;
         body.appendChild(card);
+      }
+      const next = comingUp(ctx);
+      if (next.length) {
+        body.appendChild(el('<h4 class="section">Coming up</h4>'));
+        for (const n of next) {
+          const row = el('<div class="card quest soon"><small></small><h4></h4><p class="tip"></p></div>');
+          row.querySelector('small')!.textContent = n.chapter;
+          row.querySelector('h4')!.textContent = n.title;
+          row.querySelector('p')!.textContent = `Opens ${n.why}.`;
+          body.appendChild(row);
+        }
       }
       const done = QUESTS.filter((q) => s.save.quests[q.id]?.done);
       if (done.length) {

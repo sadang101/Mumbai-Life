@@ -3,7 +3,7 @@
  * Game code reads `move`, `look` deltas and edge-triggered `pressed` actions each frame.
  */
 
-export type Action = 'jump' | 'view' | 'phone' | 'map' | 'chat' | 'escape' | 'use' | 'inventory' | 'skip';
+export type Action = 'jump' | 'view' | 'phone' | 'map' | 'chat' | 'escape' | 'use' | 'inventory' | 'skip' | 'bike';
 
 /** Line icons for the touch buttons (24x24, stroked). */
 const ICONS: Record<string, string> = {
@@ -13,6 +13,7 @@ const ICONS: Record<string, string> = {
   run: '<path d="M5 6l6 6-6 6"/><path d="M13 6l6 6-6 6"/>',
   jump: '<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>',
   use: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  bike: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l3 7h-7M14 6h3"/>',
 };
 
 /** True only for devices whose *primary* pointer is a finger; a Windows laptop with a touchscreen still counts as mouse+keyboard. */
@@ -22,7 +23,7 @@ export function isTouchDevice() {
   return coarse && !fine;
 }
 
-const INTERACTIVE = 'button, input, select, textarea, a, label, [contenteditable], .modal, .phone, .dialogue .box, .login, .creator';
+const INTERACTIVE = 'button, input, select, textarea, a, label, [contenteditable], .modal, .phone, .bigmap, .minimap, .dialogue .box, .login, .creator';
 
 export class Input {
   /** Movement intent in camera space: x = right, y = forward, each -1..1. */
@@ -58,7 +59,7 @@ export class Input {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       this.keys.add(e.code);
       if (e.repeat) return;
-      const map: Record<string, Action> = { Space: 'jump', KeyV: 'view', KeyP: 'phone', KeyM: 'map', Enter: 'chat', Escape: 'escape', KeyE: 'use', KeyI: 'inventory', KeyJ: 'skip' };
+      const map: Record<string, Action> = { Space: 'jump', KeyV: 'view', KeyP: 'phone', KeyM: 'map', Enter: 'chat', Escape: 'escape', KeyE: 'use', KeyI: 'inventory', KeyJ: 'skip', KeyB: 'bike' };
       const a = map[e.code];
       if (a && (this.enabled || a === 'escape' || a === 'phone' || a === 'map' || a === 'inventory')) {
         this.edges.add(a);
@@ -72,7 +73,17 @@ export class Input {
     window.addEventListener('mousedown', (e) => {
       if (this.touch || !this.enabled || e.button !== 0) return;
       if ((e.target as HTMLElement | null)?.closest?.(INTERACTIVE)) return;
-      if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+      if (document.pointerLockElement !== canvas) {
+        // Newer browsers return a promise here; a refusal (embedded page, too soon after Esc) falls back to drag-look.
+        const asked = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+        asked?.catch?.(() => (this.lockFailed = true));
+      }
+    });
+    // The browser takes Esc for itself while the mouse is captured, so the game never sees the key:
+    // losing the capture without having asked for it is how we know the player pressed it.
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement || performance.now() - this.selfRelease < 400 || !document.hasFocus()) return;
+      this.onLockLost?.();
     });
     document.addEventListener('pointerlockerror', () => {
       this.lockFailed = true;
@@ -104,12 +115,19 @@ export class Input {
     }
   }
 
+  private selfRelease = 0;
+  /** The player pressed Esc while the mouse was captured (see the pointerlockchange listener). */
+  onLockLost?: () => void;
+
   get pointerLocked() {
     return document.pointerLockElement === this.canvas;
   }
 
   releasePointer() {
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) {
+      this.selfRelease = performance.now();
+      document.exitPointerLock();
+    }
   }
 
   private setupTouch(ui: HTMLElement) {
@@ -118,8 +136,8 @@ export class Input {
     layer.innerHTML = `
       <div class="joy"><i></i></div>
       <div class="touch-btns">
-        ${['view', 'phone', 'inventory', 'run', 'jump', 'use']
-          .map((a) => `<button data-a="${a}" class="${a}" aria-label="${a}"><svg viewBox="0 0 24 24">${ICONS[a]}</svg></button>`)
+        ${['view', 'phone', 'inventory', 'bike', 'run', 'jump', 'use']
+          .map((a) => `<button data-a="${a}" class="tb-${a}" aria-label="${a}"><svg viewBox="0 0 24 24">${ICONS[a]}</svg></button>`)
           .join('')}
       </div>`;
     ui.appendChild(layer);

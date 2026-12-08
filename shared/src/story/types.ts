@@ -31,6 +31,14 @@ export interface Choice {
   when?: Cond;
   /** Memory effect on the speaking NPC (or `npc`). */
   mem?: MemEffect;
+  /**
+   * Change to how much your partner can trust you (RELATIONSHIP.md "Trust"). The server applies it from
+   * this table, once, and finds the picked choice by its `set` flags, so a choice with `trust` or `big`
+   * must set a flag.
+   */
+  trust?: number;
+  /** A decision that concerns you both: making it without your partner beside you costs trust and starts an argument. */
+  big?: boolean;
 }
 
 export interface Line {
@@ -116,6 +124,8 @@ export interface QuestDef {
     news?: string;
     /** Arrest, release or wanted change (CRIME_JAIL.md). */
     crime?: { arrest?: CrimeKind; story?: boolean; release?: boolean; wanted?: number; dirty?: number };
+    /** The story takes a player somewhere (place id): the server moves them to the street in front of it. */
+    move?: Partial<Record<PlayerId, string>>;
   };
   /** Shown when the quest completes. */
   outro?: string;

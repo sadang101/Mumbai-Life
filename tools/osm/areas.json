@@ -85,6 +85,66 @@
         "north": 19.075,
         "east": 72.925
       }
+    },
+    {
+      "id": "goregaon",
+      "name": "Jogeshwari / Goregaon / Malad",
+      "bbox": {
+        "south": 19.135,
+        "west": 72.815,
+        "north": 19.2,
+        "east": 72.88
+      }
+    },
+    {
+      "id": "borivali",
+      "name": "Kandivali / Borivali / Dahisar",
+      "bbox": {
+        "south": 19.2,
+        "west": 72.82,
+        "north": 19.27,
+        "east": 72.88
+      }
+    },
+    {
+      "id": "vikhroli",
+      "name": "Vikhroli / Kanjurmarg",
+      "bbox": {
+        "south": 19.075,
+        "west": 72.925,
+        "north": 19.135,
+        "east": 72.96
+      }
+    },
+    {
+      "id": "mulund",
+      "name": "Bhandup / Mulund / Powai north",
+      "bbox": {
+        "south": 19.135,
+        "west": 72.88,
+        "north": 19.185,
+        "east": 72.965
+      }
+    },
+    {
+      "id": "mankhurd",
+      "name": "Govandi / Mankhurd",
+      "bbox": {
+        "south": 19.03,
+        "west": 72.925,
+        "north": 19.075,
+        "east": 72.96
+      }
+    },
+    {
+      "id": "trombay",
+      "name": "Trombay / Chembur south / Mahul",
+      "bbox": {
+        "south": 18.99,
+        "west": 72.905,
+        "north": 19.03,
+        "east": 72.96
+      }
     }
   ]
 }

@@ -92,8 +92,11 @@ export function cutscene(ui: HTMLElement, caption: string, ms = 2600) {
   root.querySelector('.caption')!.textContent = caption;
   ui.appendChild(root);
   requestAnimationFrame(() => root.classList.add('on'));
+  // A scene is a film, not play: the status bars, minimap and buttons step out of the picture until it ends.
+  ui.classList.add('in-scene');
   const end = () => {
     root.classList.remove('on');
+    if (!ui.querySelector('.cutscene.on')) ui.classList.remove('in-scene');
     setTimeout(() => root.remove(), 600);
   };
   setTimeout(end, ms);

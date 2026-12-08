@@ -24,6 +24,8 @@ export class Hud {
   private timeEl: HTMLElement;
   private dayEl: HTMLElement;
   private moneyEl: HTMLElement;
+  /** The bank balance beside the cash: app jobs pay into the bank, so cash alone looked like no pay. */
+  private bankEl: HTMLElement;
   private partnerEl: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniCtx: CanvasRenderingContext2D;
@@ -37,6 +39,8 @@ export class Hud {
   private baked: ReturnType<MapRenderer['bake']>;
   private last = { x: Infinity, z: 0, h: 0, yaw: 0, t: 0 };
   onChat?: (text: string) => void;
+  /** Clicking (or tapping) the minimap. */
+  onMapClick?: () => void;
   onChatOpenChange?: (open: boolean) => void;
 
   constructor(ui: HTMLElement, private map: MapRenderer, touch: boolean) {
@@ -47,7 +51,9 @@ export class Hud {
     clock.append(this.timeEl, this.dayEl);
     const money = el('div', 'chip');
     this.moneyEl = el('span', 'big money');
-    money.append(this.moneyEl);
+    this.bankEl = el('span', 'dim');
+    money.title = 'Cash in hand, and in your bank account';
+    money.append(this.moneyEl, this.bankEl);
     this.partnerEl = el('div', 'chip');
     tl.append(clock, money, this.partnerEl);
 
@@ -56,6 +62,8 @@ export class Hud {
     this.mini.width = this.mini.height = 380;
     this.miniCtx = this.mini.getContext('2d')!;
     mm.append(this.mini);
+    mm.title = 'Map (M)';
+    mm.addEventListener('click', () => this.onMapClick?.());
     this.miniMeta = el('div', 'minimap-meta');
 
     this.toastEl = el('div', 'toast');
@@ -123,8 +131,9 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => this.toastEl.classList.remove('show'), ms);
   }
 
-  setMoney(amount: number) {
+  setMoney(amount: number, bank = 0) {
     this.moneyEl.textContent = '₹ ' + amount.toLocaleString('en-IN');
+    this.bankEl.textContent = `🏦 ₹${bank.toLocaleString('en-IN')}`;
   }
 
   setPartner(p: PlayerPublic | undefined) {

@@ -109,4 +109,5 @@ docs/      Story bible, handoff notes
 
 - Map data © OpenStreetMap contributors (ODbL)
 - Characters and animations: Microsoft Rocketbox avatar library (MIT License)
+- Cat: "Animal Pack Vol.2" by Quaternius (@Quaternius), CC0 1.0 Universal (public domain), from https://opengameart.org/content/animated-animales-low-poly . Converted with tools/models/convert-pets.mjs; see client/public/models/pets/cat/LICENSE.txt. (The dogs are Rocketbox models, driven procedurally.)
 - Engine: three.js (MIT), Rapier (Apache 2.0)

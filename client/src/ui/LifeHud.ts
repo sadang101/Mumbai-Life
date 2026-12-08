@@ -80,7 +80,11 @@ export class LifeHud {
     if (extra) this.trackerEl.querySelector('em')!.textContent = extra;
   }
 
+  /** Called with the kind of every notification shown (the game plays a sound for it). */
+  onNote?: (kind: string) => void;
+
   notify(text: string, kind: string) {
+    this.onNote?.(kind);
     const el = document.createElement('div');
     el.className = `note ${kind}`;
     el.textContent = text;

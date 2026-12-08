@@ -1,5 +1,5 @@
 import {
-  COLORWAYS, FACES, HAIR_COLORS, INTERACTIONS, OUTFITS, OUTFIT_BY_ID, REL_STAGES, SKIN_TONES, formatClock, outfitKey, stageIndex, toGameTime,
+  COLORWAYS, FACES, mallSellsOutfit, HAIR_COLORS, INTERACTIONS, OUTFITS, OUTFIT_BY_ID, REL_STAGES, SKIN_TONES, formatClock, outfitKey, stageIndex, toGameTime, trustOf,
   type Gender, type Look, type ServerMsg,
 } from '@ml/shared';
 import type { PlayerState } from '../game/PlayerState.ts';
@@ -332,9 +332,16 @@ export function openInteractMenu(ui: HTMLElement, ctx: SocialContext, onPick: (k
   const m = new Modal(ui, ctx.partnerName, `${stage.name} · bond ${Math.round(sh.bond)}/100`);
   const bar = el(`<div class="bond"><i style="width:${sh.bond}%"></i></div>`);
   m.body.appendChild(bar);
+  // Trust (RELATIONSHIP.md): what each of you has made of the other's faith, and the last thing that moved it.
+  const mine = trustOf(sh, ctx.me), theirs = trustOf(sh, ctx.partnerId);
+  const trust = el(`<div class="trust"><span>${ctx.partnerName} trusts you <b>${mine}</b></span><span>You trust ${ctx.partnerName} <b>${theirs}</b></span><small></small></div>`);
+  const last = sh.trustLog?.[sh.trustLog.length - 1];
+  if (last) trust.querySelector('small')!.textContent = `Day ${last.day}: ${last.who === ctx.me ? 'you' : ctx.partnerName} ${last.why} (${last.by > 0 ? '+' : ''}${last.by})`;
+  m.body.appendChild(trust);
   const grid = el(`<div class="interact-grid"></div>`);
   // Asking out only makes sense while you're close friends.
-  const all = INTERACTIONS.filter((i) => i.id !== 'askout' || sh.stage === 'close');
+  // Asking out only makes sense while close friends; proposing only while dating.
+  const all = INTERACTIONS.filter((i) => (i.id !== 'askout' || sh.stage === 'close') && (i.id !== 'propose' || sh.stage === 'dating'));
   for (const def of all) {
     const locked = stageIndex(sh.stage) < stageIndex(def.stage);
     const b = el(`<button class="opt big" ${locked ? 'disabled' : ''}><span>${def.icon}</span>${def.label}${locked ? ` <small>· ${REL_STAGES[stageIndex(def.stage)].name}</small>` : ''}</button>`) as HTMLButtonElement;
@@ -368,6 +375,16 @@ export function openInteractMenu(ui: HTMLElement, ctx: SocialContext, onPick: (k
   m.body.appendChild(grid);
   m.body.appendChild(el(`<p class="tip">Doing things together raises your bond. Bond carries you to close friends; dating starts when one of you asks the other out.</p>`));
   return m;
+}
+
+/** The proposal question: full screen, no time limit (RELATIONSHIP.md "Proposal"). */
+export function showProposal(ui: HTMLElement, name: string, onAnswer: (yes: boolean) => void) {
+  const card = el(`<div class="proposal"><div><div class="ring">💍</div><p></p><h2>Will you marry me?</h2><div class="actions"><button class="primary">Yes!</button><button class="ghost">Not yet</button></div></div></div>`);
+  card.querySelector('p')!.textContent = `${name} is down on one knee…`;
+  const [yes, no] = card.querySelectorAll('button');
+  yes.onclick = () => { card.remove(); onAnswer(true); };
+  no.onclick = () => { card.remove(); onAnswer(false); };
+  ui.appendChild(card);
 }
 
 /** "Anna wants to hug you" card with accept/decline. */
@@ -409,7 +426,9 @@ export function openClothes(
   const render = () => {
     list.innerHTML = '';
     if (shopping) list.appendChild(el(`<div class="wallet">Cash ${rupees(state.save.money)} · Bank ${rupees(state.save.bank)}${state.save.flags.pay_joint ? ` · Joint ${rupees(state.shared.joint)}` : ''}</div>`));
-    const outfits = OUTFITS.filter((o) => o.gender === gender && (shopping || COLORWAYS.some((_, h) => owned(o.id, h))));
+    // A mall brand sells only its own outfits (the server checks the same table).
+    const brand = shopping && mode.shop.id.startsWith('mall_') ? mode.shop.id : null;
+    const outfits = OUTFITS.filter((o) => o.gender === gender && (shopping || COLORWAYS.some((_, h) => owned(o.id, h))) && (!brand || mallSellsOutfit(brand, o.id)));
     for (const o of outfits) {
       const row = el(`<div class="row outfit ${pick.outfit === o.id ? 'on' : ''}"><span class="ic">👕</span><span class="nm"><b></b><small></small></span></div>`);
       row.querySelector('b')!.textContent = `${o.brand} · ${o.name}`;

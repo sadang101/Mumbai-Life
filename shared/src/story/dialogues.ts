@@ -500,6 +500,36 @@ export interface DialogueEffects {
   mem: Set<string>;
 }
 
+export interface DialogueTrust {
+  /** Sum of `trust` on the choices that were picked. */
+  delta: number;
+  /** One of the picked choices was a `big` decision. */
+  big: boolean;
+  /** One key per trust-bearing choice picked (for applying each only once). */
+  keys: string[];
+}
+
+/**
+ * Trust effects of the choices a player reported for a dialogue, read from the dialogue table and
+ * never from the client (rule E9). A choice is recognised by its `set` flags all being among the
+ * reported choices, which is why a choice with `trust` or `big` must set a flag.
+ */
+export function dialogueTrust(id: string, me: string, choices: Record<string, FlagValue>): DialogueTrust {
+  const out: DialogueTrust = { delta: 0, big: false, keys: [] };
+  const d = DIALOGUES[`${id}@${me}`] ?? DIALOGUES[id];
+  for (const line of d?.lines ?? []) {
+    for (const c of line.choices ?? []) {
+      if (c.trust == null && !c.big) continue;
+      const set = Object.entries(c.set ?? {});
+      if (!set.length || !set.every(([k, v]) => choices[k] === v)) continue;
+      out.delta += c.trust ?? 0;
+      if (c.big) out.big = true;
+      out.keys.push(set.map(([k, v]) => `${k}=${v}`).join('&'));
+    }
+  }
+  return out;
+}
+
 const effectsCache = new Map<string, DialogueEffects>();
 
 export function dialogueEffects(id: string): DialogueEffects {

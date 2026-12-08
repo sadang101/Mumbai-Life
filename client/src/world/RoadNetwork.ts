@@ -9,6 +9,9 @@ interface Edge {
   pts: number[];
   len: number;
   cum: number[];
+  /** How far each end is cut back at a junction (the drawn road and its footpaths stop there). */
+  trimA: number;
+  trimB: number;
 }
 
 /** Footpath height above the ground (the road surface sits at 0.04). */
@@ -44,6 +47,8 @@ export class RoadNetwork {
   private nodes: number[] = [];
   /** node -> outgoing lanes */
   private out = new Map<number, Lane[]>();
+  /** node -> every lane leaving it on foot. */
+  private walkOut = new Map<number, Lane[]>();
   private grid = new Map<string, number[]>();
   private static CELL = 60;
 
@@ -53,13 +58,22 @@ export class RoadNetwork {
     return new RoadNetwork(d);
   }
 
-  constructor(d: { nodes: number[]; edges: [number, number, number, number, number[]][] }) {
+  /** node -> the graph edges meeting there, in order round it ([edge, 0 = edge starts here / 1 = ends here]). */
+  private rings = new Map<number, [number, number][]>();
+
+  constructor(d: { nodes: number[]; edges: [number, number, number, number, number[], number?, number?][]; junctions?: [number, [number, number][]][] }) {
     this.nodes = d.nodes;
-    d.edges.forEach(([a, b, w, oneway, pts], id) => {
+    for (const [n, ring] of d.junctions ?? []) this.rings.set(n, ring);
+    d.edges.forEach(([a, b, w, oneway, pts, trimA = 0, trimB = 0], id) => {
       const cum = [0];
       for (let i = 2; i < pts.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1]));
-      const e: Edge = { id, a, b, w, oneway: !!oneway, pts, len: cum[cum.length - 1], cum };
+      const e: Edge = { id, a, b, w, oneway: !!oneway, pts, len: cum[cum.length - 1], cum, trimA, trimB };
       this.edges.push(e);
+      for (const [n, fwd] of [[a, true], [b, false]] as const) {
+        let l = this.walkOut.get(n);
+        if (!l) this.walkOut.set(n, (l = []));
+        l.push({ edge: id, fwd });
+      }
       this.addOut(a, { edge: id, fwd: true });
       if (!e.oneway) this.addOut(b, { edge: id, fwd: false });
       for (let i = 0; i < pts.length; i += 2) {
@@ -95,6 +109,11 @@ export class RoadNetwork {
     return this.out.get(node) ?? [];
   }
 
+  /** Every way out of a node on foot: footpaths go both ways along one-way roads too. */
+  walksFrom(node: number) {
+    return this.walkOut.get(node) ?? [];
+  }
+
   /** Point and heading at distance s along a lane, offset sideways (positive = left of travel; India drives on the left). */
   sample(l: Lane, s: number, left: number, out = { x: 0, z: 0, yaw: 0 }) {
     const e = this.edges[l.edge];
@@ -116,6 +135,18 @@ export class RoadNetwork {
 
   laneLength(l: Lane) {
     return this.edges[l.edge].len;
+  }
+
+  /** Where a lane's footpath starts and ends (distance along the lane): the road is cut back at junctions. */
+  laneSpan(l: Lane) {
+    const e = this.edges[l.edge];
+    const start = l.fwd ? e.trimA : e.trimB, end = l.fwd ? e.trimB : e.trimA;
+    return { start, end: Math.max(start, e.len - end) };
+  }
+
+  /** The junction ring at a node (edges in order round it), or undefined for a plain bend or a dead end. */
+  ring(node: number) {
+    return this.rings.get(node);
   }
 
   /** Nearest point on any road to (x, z). */

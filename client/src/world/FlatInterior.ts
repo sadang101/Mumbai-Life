@@ -10,6 +10,9 @@ import type { Physics } from '../engine/Physics.ts';
  */
 export class FlatInterior {
   readonly group = new THREE.Group();
+  /** Placed furniture (build mode renders the current home's layout here, in flat-local metres). */
+  readonly layout = new THREE.Group();
+  private ceiling!: THREE.Mesh;
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   private view: THREE.Mesh;
   private viewCtx: CanvasRenderingContext2D;
@@ -46,7 +49,6 @@ export class FlatInterior {
     };
     const H = 3;
     box(0, -0.2, 0, W * 2 + 1, 0.4, D * 2 + 1, this.mats.floor);
-    box(0, H + 0.1, 0, W * 2 + 1, 0.2, D * 2 + 1, this.mats.wall, false);
     // Back wall (windows) at z = -D: solid below 1 m and above 2.4 m, glass gaps between.
     box(0, 0.5, -D, W * 2, 1, 0.2, this.mats.wall);
     box(0, 2.7, -D, W * 2, 0.6, 0.2, this.mats.wall, false);
@@ -58,6 +60,10 @@ export class FlatInterior {
     box(-1, H / 2, D, W * 2 - 2.4, H, 0.2, this.mats.wall);
     box(W - 0.6, H / 2, D, 1.2, H, 0.2, this.mats.wall);
     box(4.2, 2.6, D, 1.2, 0.8, 0.2, this.mats.wall, false);
+    // The front door itself. Solid: the flat is built far off the map, and the open gap let you walk
+    // out into nothing.
+    box(4.3, 1.1, D, 1.0, 2.2, 0.08, this.mats.wood);
+    box(3.92, 1.05, D - 0.07, 0.04, 0.14, 0.05, this.mats.frame, false);
     // Bedroom partition (x = -1.5) with a doorway, and the bathroom (front-left corner)
     box(-1.5, H / 2, -2.4, 0.15, H, 4.2, this.mats.wall);
     box(-1.5, H / 2, 3.2, 0.15, H, 2.6, this.mats.wall);
@@ -79,6 +85,10 @@ export class FlatInterior {
       for (const g of geos) g.dispose();
     }
     this.parts.clear();
+    // The ceiling is its own mesh so build mode can lift it for the overhead view.
+    this.ceiling = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + 1, 0.2, D * 2 + 1), this.mats.wall);
+    this.ceiling.position.set(0, H + 0.1, 0);
+    this.group.add(this.ceiling, this.layout);
     const lamp = new THREE.PointLight(0xfff1dc, 14, 14, 1.5);
     lamp.position.set(0.5, 2.6, 0);
     this.group.add(lamp);
@@ -98,6 +108,10 @@ export class FlatInterior {
     this.spots.stove.set(o.x + W - 1.3, o.y, o.z - 2.4);
     this.spots.shower.set(o.x - 4.4, o.y, o.z + 3.1);
     this.group.updateMatrixWorld(true);
+  }
+
+  setCeiling(on: boolean) {
+    this.ceiling.visible = on;
   }
 
   /** City skyline or the Arabian Sea outside the windows. */

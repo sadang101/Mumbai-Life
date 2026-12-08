@@ -1,5 +1,5 @@
 import {
-  ITEMS, TEXTS, evalCond, shopMenu, JOB_BY_ID, OUTFIT_BY_ID, ACCOUNTS, outfitKey, validLook, stageIndex, dialogueEffects, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
+  streetSpot, ITEMS, TEXTS, evalCond, shopMenu, mallShop, mallSellsOutfit, inMall, JOB_BY_ID, OUTFIT_BY_ID, ACCOUNTS, outfitKey, validLook, stageIndex, trustOf, dialogueEffects, PETROL_PRICE, VEHICLE_SPECS, NPC_BY_ID, QUESTS, QUEST_BY_ID, RECIPES, SHOP_STOCK, jobLevel, tickNeeds, toGameTime,
   type ActionReq, type MemoryView, type FlagValue, type PlayerSave, type QuestDef, type SharedState, type StepDef, type StoryEvent,
 } from '@ml/shared';
 import type { Places } from './places.ts';
@@ -24,6 +24,8 @@ export interface LifeHost {
   shopRefuses?(pid: string, shopId: string): string | null;
   /** Price multiplier at a shop (regular / street-rep discounts). */
   priceFactor?(pid: string, shopId: string): number;
+  /** Extra pay fraction for a job task (e.g. a desk at home for freelance design). */
+  jobBonus?(pid: string, job: string): number;
   /** The player's NPC-memory view, for branch conditions (MISSIONS.md §1). */
   condView?(pid: string): MemoryView | null;
 }
@@ -58,7 +60,8 @@ export class Life {
       this.jointTxn(s.id, text, -amount);
       return true;
     }
-    if (s.money + s.bank < amount) return false;
+    // A NaN or negative amount (a client bug) must never reach the balances.
+    if (!(amount >= 0) || s.money + s.bank < amount) return false;
     const fromCash = Math.min(s.money, amount);
     s.money -= fromCash;
     s.bank -= amount - fromCash;
@@ -142,8 +145,10 @@ export class Life {
         if (!spec) return fail('Unknown vehicle');
         if (s.vehicles.length >= 4) return fail('Your parking spots are full (4 max).');
         if (!this.pay(s, spec.price, `Bought ${spec.name}`)) return fail('Not enough money');
-        const home = this.places.get('chawl_gate') ?? { x: 0, z: 0 };
-        const v = { id: `v${Date.now().toString(36)}`, kind: a.kind, color: a.color >>> 0, fuel: spec.tank / 2, x: home.x + 3, z: home.z + 3, yaw: 0 };
+        // Parked on the open ground in front of the building, a little to one side of the door (more for each one you own).
+        const gate = this.places.get('chawl_gate') ?? { x: 0, z: 0 };
+        const home = streetSpot(gate, 4.2, 3 + s.vehicles.length * 2.2);
+        const v = { id: `v${Date.now().toString(36)}`, kind: a.kind, color: a.color >>> 0, fuel: spec.tank / 2, x: home.x, z: home.z, yaw: gate.door ? Math.atan2(-gate.door.nz, gate.door.nx) : 0 };
         s.vehicles.push(v);
         s.stats.vehicles_bought = (s.stats.vehicles_bought ?? 0) + 1;
         return { ok: true, msg: `${spec.name} delivered outside Shanti Niwas! Find it in the Wheels app.` };
@@ -174,7 +179,10 @@ export class Life {
         const owned = OUTFIT_BY_ID[l.outfit].starter && (creating || l.hue === 0) || s.wardrobe.includes(outfitKey(l.outfit, l.hue));
         if (!owned) return fail("You don't own that outfit.");
         // Face, skin and hair are picked at creation; afterwards only clothes change (the salon comes later).
-        if (!creating && (l.face !== s.look!.face || l.skin !== s.look!.skin || l.hair !== s.look!.hair)) return fail('Visit a salon to change that.');
+        const faceChange = !creating && (l.face !== s.look!.face || l.skin !== s.look!.skin || l.hair !== s.look!.hair);
+        // A fresh salon receipt (Glow Salon, Phoenix Pallazo) pays for one change of face, skin or hair.
+        if (faceChange && !s.flags.salon_receipt) return fail('Visit a salon to change that.');
+        if (faceChange) delete s.flags.salon_receipt;
         s.look = { face: l.face, outfit: l.outfit, hue: l.hue, skin: l.skin, hair: l.hair };
         if (creating) for (const o of Object.values(OUTFIT_BY_ID)) if (o.gender === gender && o.starter) s.wardrobe.push(outfitKey(o.id, 0));
         if (creating && !s.wardrobe.includes(outfitKey(l.outfit, l.hue))) s.wardrobe.push(outfitKey(l.outfit, l.hue));
@@ -184,7 +192,8 @@ export class Life {
       case 'buy_outfit': {
         const o = OUTFIT_BY_ID[a.outfit];
         const shop = this.places.shops.get(a.shop);
-        if (!o || !shop || shop.kind !== 'clothes') return fail('Not sold here');
+        const atBrand = mallSellsOutfit(a.shop, a.outfit) && inMall(s.position[0], s.position[2]);
+        if (!o || !(atBrand || (shop && shop.kind === 'clothes'))) return fail('Not sold here');
         const gender = ACCOUNTS.find((x) => x.id === s.id)!.gender;
         if (o.gender !== gender) return fail('Wrong section');
         if (!Number.isInteger(a.hue) || a.hue < 0 || a.hue > 5) return fail('Unknown colour');
@@ -227,7 +236,7 @@ export class Life {
       case 'fare': {
         // Uber/auto fares are computed client-side from the route; cap them so a bug can't drain an account.
         const amt = Math.min(2000, Math.max(0, Math.round(a.amount)));
-        if (!this.pay(s, amt, a.text.slice(0, 40))) return fail('Not enough money for the fare');
+        if (!this.pay(s, amt, String(a.text ?? 'Ride').slice(0, 40))) return fail('Not enough money for the fare');
         return { ok: true, msg: `Paid ₹${amt}` };
       }
     }
@@ -248,15 +257,18 @@ export class Life {
 
   private buy(s: PlayerSave, shopId: string, itemId: string, qty: number): Result {
     const item = ITEMS[itemId];
-    const shop = shopId === 'uts' ? { id: 'uts', kind: 'uts', name: 'UTS app' } as const : this.places.shops.get(shopId);
+    const shop = shopId === 'uts' ? { id: 'uts', kind: 'uts', name: 'UTS app' } as const : this.places.shops.get(shopId) ?? mallShop(shopId);
     if (!item || !shop) return fail('Not for sale');
+    // Mall counters only serve people standing in the mall (PHASE5 5B).
+    if (shop.kind.startsWith('mall') && !inMall(s.position[0], s.position[2])) return fail('Go to Phoenix Pallazo first.');
     // Menus and prices come from the shared table (restaurants: cuisine × neighbourhood tier, PHASE5 5A).
-    const menu = shopMenu(shop, 'x' in shop ? this.places.hoodAt(shop.x, shop.z) : undefined);
+    const osm = this.places.shops.get(shopId);
+    const menu = shopMenu(shop, osm ? this.places.hoodAt(osm.x, osm.z) : undefined);
     const entry = menu.find((e) => e.item === itemId);
     if (!entry) return fail('This shop doesn\'t sell that');
-    if (shop && 'hours' in shop && shop.hours) {
+    if (osm?.hours) {
       const h = toGameTime(this.host.gameMinutes()).hour;
-      if (h < shop.hours[0] || h >= shop.hours[1]) return fail('Closed right now');
+      if (h < osm.hours[0] || h >= osm.hours[1]) return fail('Closed right now');
     }
     const refused = this.host.shopRefuses?.(s.id, shopId);
     if (refused) return fail(refused);
@@ -437,7 +449,7 @@ export class Life {
     const minGap = jobId === 'stall_helper' ? 1500 : jobId === 'freelance_design' ? 15000 : 8000;
     if (now - (this.lastTask.get(s.id) ?? 0) < minGap) return fail('Too fast');
     this.lastTask.set(s.id, now);
-    const q = Math.max(0, Math.min(1, quality));
+    const q = Number.isFinite(quality) ? Math.max(0, Math.min(1, quality)) : 0;
     const xp = s.job.xp[jobId] ?? 0;
     const bonus = job.levels[jobLevel(job, xp)].payBonus;
     s.job.xp[jobId] = xp + 1 + Math.round(q * 2);
@@ -450,6 +462,7 @@ export class Life {
     if (jobId === 'delivery') pay += Math.min(140, Math.max(0, distance) * 0.12) + (q > 0.8 ? 20 + Math.random() * 30 : 0);
     else if (jobId === 'freelance_design') pay *= 0.5 + q;
     else if (jobId === 'stall_helper') pay *= q > 0.7 ? 1.6 : 1;
+    pay *= 1 + (this.host.jobBonus?.(s.id, jobId) ?? 0);
     if (pay >= 1) {
       this.earn(s, pay, jobId === 'stall_helper' ? 'Tips' : `${job.name}`, jobId === 'stall_helper' ? 'cash' : 'bank');
       s.job.earnedToday += Math.round(pay);
@@ -462,9 +475,13 @@ export class Life {
     return q.who === 'each' || q.who === 'both' || q.who === pid;
   }
 
-  /** The main story only moves forward while both of you are online (solo play is for life, work and side activities). */
+  /**
+   * Chapters for two (`who: 'both'`) only move while both of you are online. Your own chapters (work,
+   * rent, your own calls and meetings) can be played alone: with the old rule a player testing alone
+   * finished the Prologue and then nothing ever started, which read as the game being stuck.
+   */
   private storyOpen(q: QuestDef, pid: string) {
-    return q.solo || this.host.online(this.host.partnerOf(pid));
+    return q.solo || q.who !== 'both' || this.host.online(this.host.partnerOf(pid));
   }
 
   private requirementsMet(q: QuestDef, s: PlayerSave) {
@@ -552,6 +569,12 @@ export class Life {
       }
     }
     if (q.id === 'p2_room' && s.rentDueDay == null) s.rentDueDay = 10;
+    const to = r?.move?.[id as 'sarang' | 'anna'];
+    const dest = to ? this.places.get(to) : undefined;
+    if (dest && !s.crime.jail) {
+      const at = streetSpot(dest, 2.6);
+      this.host.teleport(id, [at.x, (dest.y ?? 0) + 1, at.z]);
+    }
     this.host.notify(id, `Completed: ${q.title}${q.outro ? ` — ${q.outro}` : ''}`, 'quest');
     if (q.branches?.length) this.branch(id, q, decider);
     this.host.emit?.({ k: 'story', who: id, quest: q.id, step: q.steps.length });
@@ -564,7 +587,19 @@ export class Life {
    */
   private branch(id: string, q: QuestDef, decider: string) {
     const d = this.host.players[decider] ?? this.host.players[id];
-    const ctx = { view: this.host.condView?.(d.id) ?? null, flags: d.flags, stage: this.host.shared().stage, stageIndex, factions: d.rep?.factions ?? {} };
+    const sh = this.host.shared();
+    const couple = Math.min(trustOf(sh, 'sarang'), trustOf(sh, 'anna'));
+    // Co-op chapters branch on what the two of you did between you (Anna forgave Meera, Sarang paid for
+    // Chotu's books): the partner's flags and standing count too, the decider's win where both are set.
+    let flags = d.flags;
+    let factions = d.rep?.factions ?? {};
+    const o = q.who === 'both' ? this.host.players[this.host.partnerOf(d.id)] : undefined;
+    if (o) {
+      flags = { ...o.flags, ...d.flags };
+      factions = { ...factions };
+      for (const [f, v] of Object.entries(o.rep?.factions ?? {})) factions[f as keyof typeof factions] = Math.max(factions[f as keyof typeof factions] ?? -100, v ?? 0);
+    }
+    const ctx = { view: this.host.condView?.(d.id) ?? null, flags, stage: sh.stage, stageIndex, factions, couple };
     const chosen = q.branches!.find((b) => evalCond(b.when, ctx))?.next;
     const s = this.host.players[id];
     for (const b of q.branches!) {
@@ -807,7 +842,11 @@ export class Life {
         case 'stage': hit = stageIndex(this.host.shared().stage) >= stageIndex(step.stage); break;
         case 'rep': hit = (s.rep?.factions[step.faction] ?? 0) >= step.min; break;
         case 'own':
-          hit = step.what === 'vehicle' ? s.vehicles.length > 0 : !!s.flags[step.what === 'flat' ? 'own_flat' : 'own_business'];
+          // A flat counts whether rented or bought, yours or joint (PHASE5 5C). Nothing ever set the old
+          // `own_flat` flag, so this step could not complete.
+          hit = step.what === 'vehicle' ? s.vehicles.length > 0
+            : step.what === 'flat' ? (s.homes?.length ?? 0) + (this.host.shared().homes?.length ?? 0) > 0
+            : !!s.flags.own_business;
           break;
         case 'deliver': {
           const place = this.places.get(step.place);

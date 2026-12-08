@@ -1,1 +1,1 @@
-{"cx":32,"cz":6,"roads":[],"rails":[],"platforms":[],"buildings":[],"green":[],"waterLines":[],"trees":[],"pois":[],"stations":[]}
+{"cx":32,"cz":6,"roads":[{"k":"service","w":4,"b":1,"p":[8390.6,2072.8,8007.5,1187.1]}],"junctions":[],"rails":[],"platforms":[],"buildings":[],"green":[],"waterLines":[],"trees":[],"pois":[],"stations":[]}

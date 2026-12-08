@@ -18,7 +18,7 @@ export const NPCS: NpcDef[] = [
   {
     id: 'kaka', name: 'Ramu Kaka', avatar: 'm_shirt', title: 'Caretaker, Shanti Niwas', knows: ['fatima', 'chotu'], baseTrust: 5,
     where: [
-      { place: 'chawl_gate', hours: [6, 22], notFlag: 'kaka_dead', action: 'look_around' },
+      { place: 'kaka_spot', hours: [6, 22], notFlag: 'kaka_dead', action: 'look_around' },
     ],
   },
   {

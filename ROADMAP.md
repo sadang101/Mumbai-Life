@@ -72,34 +72,36 @@ Each phase ends with something playable.
 - Crowds at stations, markets; conversations; reactions to the players
 - Police patrols
 
-### Phase 5 — Food, shops and property
+### Phase 5 — Food, shops and property  ✅ built (restaurants, Zappy delivery, cooking, the mall and outfits, flats to rent or buy, furniture)
 - A few hundred restaurants generated from real OSM restaurant locations: menus, ordering, waiting, eating, bills
 - Cooking at home: recipes, groceries, skill level
 - The mall: 30–50 brand stores (fictional, parody-style brands like GTA uses), clothing that changes appearance
 - Real estate: rent / buy flats, shops and offices; furniture; assets
 
-### Phase 6 — Markets
+### Phase 6 — Markets  ✅ built (stocks, news, options, broker app)
 - Simulated stock exchange with ~40 companies, news-driven price moves, candles
 - Options (calls/puts, expiry, premiums), portfolio, P&L, broker app on the phone
 
-### Phase 7 — Crime and justice
+### Phase 7 — Crime and justice  ✅ built (wanted stars, police, arrest, court, Arthur Road jail, bail)
 - Wanted level, police chases, arrests, court, jail time with jail activities, bail
 
-### Phase 8 — Relationships and family
+### Phase 8 — Relationships and family  ✅ built (pets, bond and trust, proposal, wedding, joint account, shared home)
 - Pets (dogs, cats) with care needs
 - Relationship between Sarang and Anna, proposal, wedding cutscene, shared home, joint business
 
-### Phase 9 — Story
+### Phase 9 — Story  ✅ done (Prologue to Act 5, eight endings, the Epilogue and credits)
 - Multi-act storyline (arrival in Mumbai with nothing → struggle → temptation → rise → family → empire)
 - Solo and co-op missions, branching choices, cutscenes
 
-### Phase 10 — Polish
+### Phase 10 — Polish  ✅ done (audio, music, monsoon weather, characters, six landmarks, the full Greater Mumbai map)
 - Real character models + animation set, outfits, hair
 - Landmark models (CST, Gateway of India, Sea Link, Marine Drive, Haji Ali), audio, weather (monsoon!)
 - Expand the map to the full city
 
-### Phase 11 — Deployment
-- Always-on server (world keeps running), database instead of JSON, HTTPS domain, backups
+### Phase 11 — Deployment  🔶 ready to host (docs/DEPLOY.md); waiting on where to host it
+- Always-on server (world keeps running) ✅, database instead of JSON (SQLite) ✅, backups (hourly/daily
+  snapshots, backup and restore commands) ✅, Docker image, Caddy HTTPS and systemd files ✅; the host,
+  the domain and going live are Sarang's call
 
 ## Team and design docs
 

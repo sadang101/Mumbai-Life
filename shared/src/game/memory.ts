@@ -16,7 +16,7 @@ export const FACTIONS: { id: FactionId; name: string; desc: string }[] = [
 
 export type MemoryTag =
   | 'paid' | 'didnt_pay' | 'tipped' | 'helped' | 'insulted' | 'lied' | 'betrayed' | 'saved'
-  | 'regular' | 'gift' | 'crime_witnessed' | 'snitched' | 'kept_secret' | 'romance_seen';
+  | 'regular' | 'gift' | 'crime_witnessed' | 'snitched' | 'kept_secret' | 'romance_seen' | 'neglected_pet';
 
 export interface MemoryFact { at: number; who: string; tag: MemoryTag; weight: number; spread?: boolean }
 
@@ -86,6 +86,12 @@ export interface Cond {
   rep?: [FactionId, number];
   /** Mood of an NPC below a value. */
   moodBelow?: [string, number];
+  /** Trust between the two of you (the lower of the two scores, 0–100) at least / below a value. */
+  couple?: number;
+  coupleBelow?: number;
+  /** Every one of these holds / at least one holds (endings combine several flags). */
+  all?: Cond[];
+  any?: Cond[];
 }
 
 /** What a player's client knows about NPC memory: their own trust and fact tags only. */
@@ -105,6 +111,8 @@ export interface CondContext {
   stage: RelStage;
   stageIndex: (s: RelStage) => number;
   factions: Partial<Record<FactionId, number>>;
+  /** Trust between the two players (the lower score); absent counts as the starting 50. */
+  couple?: number;
 }
 
 export function evalCond(c: Cond | undefined, ctx: CondContext): boolean {
@@ -119,6 +127,11 @@ export function evalCond(c: Cond | undefined, ctx: CondContext): boolean {
   if (c.stage && ctx.stageIndex(ctx.stage) < ctx.stageIndex(c.stage)) return false;
   if (c.rep && (ctx.factions[c.rep[0]] ?? 0) < c.rep[1]) return false;
   if (c.moodBelow && (v?.mood[c.moodBelow[0]] ?? 0) >= c.moodBelow[1]) return false;
+  const couple = ctx.couple ?? 50;
+  if (c.couple != null && couple < c.couple) return false;
+  if (c.coupleBelow != null && couple >= c.coupleBelow) return false;
+  if (c.all && !c.all.every((x) => evalCond(x, ctx))) return false;
+  if (c.any && !c.any.some((x) => evalCond(x, ctx))) return false;
   return true;
 }
 

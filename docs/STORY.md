@@ -147,6 +147,30 @@ the Black File stole it and turned it into a weapon.
     `bag_with_police`/`bag_kept`/`bag_returned`, `act2_bag_done`, `has_black_bag`.
 
 ### Act 3: "Andhera" (Darkness), Days 36–55
+
+
+
+**Built (Fable, 14 Nov 2026) in `shared/src/story/act3.ts`**, starting from flag `act2_bag_done` (set by every
+branch of the bag decision) and Day 22, so the test path is short; the day numbers in this heading are
+the intended pacing, not the gates.
+
+| Chapter | Quest | Who | How it plays |
+|---|---|---|---|
+| 22 The Underground Contact | `a3_contact` | co-op | Dongri in the evening, Iqbal bhai's price (carry an envelope to Bharat Watch Co.), and one name off the phone: ACP V. Rane |
+| 23 The Wrong Friends | `a3_wrong_friends` | Sarang | Vicky's parcel "business": take the ₹5,000 advance (a decision for two) or push it back (+3 trust) |
+| 24 The Raid | `a3_raid` → `a3_taken` | roles, then Sarang | Jeeps at Shanti Niwas at 7 AM; Anna gets Fatima's text and runs home; Kadam arrests Sarang (story arrest, bail ₹25,000, not yet allowed) |
+| 25–26 Arthur Road · Anna's Fight | `a3_inside` | roles | Sarang is inside (the jail routine is the existing jail). Anna: the Sessions Court, Advocate Nandini Desai (retainer or a promise), a chase after Vicky at Dadar station, and Kadam hearing Vicky's confession |
+| 27 Kaka | `a3_kaka` | co-op | Anna visits Sarang (visiting hours) and tells him through the mesh. Sets `kaka_dead` (Kaka leaves the gate, his nephew Sunil takes over and takes the rent) and `bail_allowed` |
+| 28 Bail | `a3_bail` | roles | Anna pays ₹25,000 (her bank account or the joint account); Sarang walks out |
+| 28b Kaka's Letter | `a3_letter` | co-op | At the gate with Sunil: the letter (Thomas Joseph lived in Room 9; a file under the terrace water tank) and the scooter key |
+| 29 The Inside Man | `a3_inside_man` | co-op | Kadam behind a closed door: the tip and the no-bail order came from Rane's floor. Sets `act3_done` |
+
+New cast: Iqbal bhai (Dongri), Adv. Nandini Desai (Sessions Court), Sunil (Kaka's nephew). Flags for later acts:
+`phone_read`, `vicky_business` (in / out), `raid_said`, `nandini_fee` (paid / later), `vicky_betrayed`, `vicky_arrested`,
+`kaka_dead`, `kaka_letter`, `kaka_scooter`, `thomas_room9`, `kadam_told` (all / some), `rane_known`, `act3_done`.
+Not built from the outline: Kabir as a talking character and the jail fight (25), finding more witnesses (26), the
+scooter as a real vehicle, and the file under the water tank (it opens Act 4).
+
 22. **The Underground Contact.** A man in a Dongri restaurant offers to read the phone, for a favour.
 23. **The Wrong Friends.** Vicky offers a "business" that pays too well (Syndicate laundering). Accept
     for money and heat, or refuse.
@@ -170,7 +194,7 @@ the Black File stole it and turned it into a weapon.
 34. **Own Four Walls.** Your first flat.
 35. **The Ring.** A ring from the mall; a proposal at Marine Drive at sunset *(co-op)*.
 36. **Two Families.** Aaji and the Josephs in Mumbai. A dinner that goes badly, then well.
-37. **Shaadi** *(co-op)*. Haldi, sangeet, a Maharashtrian mandap ceremony and a Kerala church wedding,
+37. **Shaadi** *(co-op, chapters built: `wedding.ts`; the Wedding app books it)*. Haldi, sangeet, a Maharashtrian mandap ceremony and a Kerala church wedding,
     then the reception. Fatima, Kabir, Chotu, Kadam, Meera (if forgiven).
 38. **The Double Agent.** Meera has been feeding Rohan everything. Confession; forgive or cut off.
 39. **The Hotel Incident** *(co-op)*. A Black File gala in Colaba. Someone tries to kill a businessman;
@@ -180,6 +204,28 @@ the Black File stole it and turned it into a weapon.
     across the city while Anna, playable, plans an escape from a godown at the docks.
 42. **The Black File.** You learn what Project Raat really is, and they know you know.
 43. **Bhau's Downfall** *(co-op)*. A sting with Kadam, a chase through Dharavi. Choice about Vicky.
+
+**Second half built (Fable, 17 Nov 2026) in `shared/src/story/act4b.ts`**, starting once Rohan's offer has been
+heard and the two families have met (`a4_bandra`, `a4_families`). The wedding is booked whenever you like, so no
+line assumes you are married.
+
+| Chapter | Quest | Who | How it plays |
+|---|---|---|---|
+| 38 The Double Agent | `a4_double_agent` | Anna | A text from Meera, the café in Lower Parel, her confession (she reported to Rohan from the start) and two passes to the gala. Forgive her or cut her off |
+| 39 The Hotel Incident | `a4_gala` | co-op | Evening, the Gateway Palace's sea deck (a built set): Rohan's signing ceremony, Vora refuses to sign, the lights go out. You must **agree** who to pull down, Vora or Salim Qureshi; disagreeing plays an argument and you choose again |
+| 40 The Great Mumbai Chase | `a4_chase` | roles | Six minutes each to get from Colaba to Dalal Street, where Lucky Rao hides you. The music turns tense while the clock runs |
+| 41a A White Bolero | `a4_taken` | roles | Kabir warns Sarang by text; Anna is called down to the gate and taken. The server moves her to the dock godown |
+| 41b Missing | `a4_missing` | roles | Sarang: the unknown number's demand, Chotu's number plate, Kadam's quiet raid, the dock gate. Anna: the yard behind Godown 7 (a built set), the boy guarding her, and a 200-second run to the gate |
+| 42 The Black File | `a4_black_file` | co-op | The two of you talk; Nandini reads the forty pages and says what Project Raat is (a book of signatures); whoever you saved at the gala phones |
+| 42b Kheema at Ten | `a4_breath` | co-op | One quiet evening at Fatima's stall. Pay for Chotu's books or ask for the recipe |
+| 43 Bhau's Downfall | `a4_sting` | co-op | Kadam's plan, Bhau's pavement "office" (a built set), the red diary, a chase after the man who grabs it, and an **agreed** answer about Vicky: let him testify, or no deal. Sets `act4_done` |
+
+New cast: Munna (the boy at the godown), Seth Dharamdas Vora and Salim "Docks" Qureshi (seen at the gala, heard
+on the phone). Flags for Act 5: `meera_forgiven`, `gala_saved` (vora / salim), `godown_exit`, `rescue_plan`, `pact`,
+`raat_plan`, `sting_plan`, `vicky_deal` (testify / no_deal), `chotu_books`, `bhau_down`, `act4_done`.
+Not built from the outline: police roadblocks and rain in the chase (it is a run against the clock), a Dharavi
+chase (the chase starts at Bhau's office in Dadar), and wedding guests reacting to Meera.
+
 
 ### Act 5: "The Last Monsoon", Days 86–100
 44. **Flood City.** Heavy rain, flooded streets, power cuts, police checkpoints. The Syndicate is
@@ -197,6 +243,21 @@ the Black File stole it and turned it into a weapon.
 ### Epilogue: "Sapno Ka Sheher"
 48. **Chotu's Annual Day.** The kid you sponsored gives the school speech.
 49. **Open World.** The city keeps going: properties, businesses, a family, a dog.
+
+**Built (6 Dec 2026) in `shared/src/story/act5.ts`**, starting from `a4_sting` (`act4_done`). Flag `storm` (and
+Flood City being open) makes the weather a monsoon storm until an ending.
+
+| Chapter | Quest | Who | How it plays |
+|---|---|---|---|
+| 44 Flood City | `a5_flood` | co-op | Kadam's red-alert text; home to the flooded lane; Sunil and where the tin sleeps (`tin_place`); Kadam at the station: Rane is out on bail, Thomas is alive in Bandra |
+| 45 Thomas | `a5_thomas` | roles | Anna: a text only family could write, then Mount Mary. Sarang: Pinto and the old Padmini, then Mount Mary |
+| 45b The Caretaker | `a5_uncle` | co-op | The cutscene at the basilica; Thomas (`thomas_pages`). Branches on `vicky_deal` |
+| 46 Vicky Returns | `a5_vicky_out` / `a5_vicky_in` | co-op | Out on his deal (Dadar market, a text) or in Arthur Road (visiting hours). Locker 31. An **agreed** `vicky_end`: forgive / justice |
+| 47a Two Halves | `a5_halves` | roles | Sarang: Kadam's offer and Rohan's text. Anna: Thomas on the forty pages, and Vora or Salim on the phone |
+| 47 The Final Decision | `a5_final` | co-op | Night on the terrace, each tells their half, then an **agreed** `ending` (A–E) |
+| Endings | `a5_end_*` | co-op | ordinary · empire · underworld · truth · together; hidden: apart (trust < 30), city (truth + Vora + Meera forgiven), raja (underworld + Salim + Vicky forgiven). Sets `finale`, `act5_done`, `storm: false` |
+| 48 Chotu's Annual Day | `ep_annual_day` | co-op | Kohinoor Hall, Dadar; the speech reflects `chotu_books`, `vicky_end` |
+| 49 Sapno Ka Sheher | `ep_sapno` | co-op | Marine Drive at sunset; sets `story_done` and the credits roll |
 
 ## Side arcs and city life
 - **Chotu's school**: tuition, uniforms, exams

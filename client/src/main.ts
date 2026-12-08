@@ -23,6 +23,8 @@ function store(key: string, value?: string) {
 }
 
 const isTouch = isTouchDevice();
+// CSS hook for touch-sized tap targets (systems.css), also on desktop browsers emulating a coarse pointer.
+if (isTouch || window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('is-touch');
 
 /** Phones play full-screen in landscape. Needs a user gesture; iOS ignores the lock and shows the rotate prompt instead. */
 function enterLandscape() {

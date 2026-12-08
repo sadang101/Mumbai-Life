@@ -14,15 +14,21 @@ export type GameEvent =
   | { k: 'crime'; who: string; crime: CrimeKind; place: { x: number; z: number }; witnesses: string[]; hood?: string; seen: boolean }
   | { k: 'arrested' | 'released'; who: string }
   | { k: 'job_task'; who: string; job: string; quality: number }
-  | { k: 'interaction'; who: string; partner: string; kind: string }
+  | { k: 'interaction'; who: string; partner: string; kind: string; item?: string }
   /** A quest step completed; `step` equals the step count when the whole quest is done. */
   | { k: 'story'; who: string; quest: string; step: number }
   /** A table finished a meal and paid (PHASE5 5A); `diners` are the players who ate there. Dates hang off this (RELATIONSHIP.md). */
   | { k: 'meal_finished'; rest: string; table: number; diners: string[] }
+  /** The film ended and these players watched it from their seats (PHASE5 5B; dates hang off it). */
+  | { k: 'movie_finished'; diners: string[] }
   /** Someone cooked a recipe (at a home kitchen). */
   | { k: 'cooked'; who: string; recipe: string }
   /** Both players cooked within 30 game minutes at the same home kitchen (PHASE5 5C; dates hang off it). */
   | { k: 'cooked_together'; diners: string[] }
+  /** Both partners walked the same shared pet at the same time (PETS.md; dates hang off it). */
+  | { k: 'pet_walk_together'; diners: string[]; pet: string }
+  /** A neglected pet went to the shelter. */
+  | { k: 'pet_lost'; who: string; pet: string }
   | { k: 'market_trade'; who: string; symbol: string; side: 'buy' | 'sell'; value: number; tip?: string };
 
 type Listener = (e: GameEvent) => void;

@@ -492,7 +492,9 @@
     "f110_body": {
      "map": "f110_body.jpg"
     },
-    "f110_A_head": {}
+    "f110_A_head": {
+     "map": "../f_nurse/f152_head.jpg"
+    }
    }
   },
   "chotu": {

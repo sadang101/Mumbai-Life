@@ -145,6 +145,10 @@ restaurant POI to the anchor:
   `furnitureModels.ts`, not boxy: bevelled edges, cushions, legs. Each has a footprint, height,
   `wallOnly` flag and effects (bed → sleep quality, sofa → mood when sitting, desk → design skill).
 - Bought at the mall's home stores or the Homes app "Furnish" tab; delivered to a chosen home.
+- **Effects (built, `server/src/comfort.ts`):** while you're in your set home: sleep points (best bed +
+  AC, max 4) speed energy recovery by 15% each; mood points (seating, decor, max 10) add 0.6 mood per
+  game hour per point (up to 95); a desk's design level adds 10% per level (max 30%) to freelance
+  design pay when the gig is done at home.
 - **Build mode** (inside your home, B): top-down-ish camera, pick an item from your storage, move it
   on a 0.25 m grid, rotate in 90° steps (Shift: 15°), red when overlapping walls or other items,
   place with click/tap, pick up again to move or store. Mobile: drag to move, buttons to
@@ -177,3 +181,6 @@ loans. Report after each with acceptance results.
 - ActionReq (new kinds): `order`, `eat_order`, `pay_bill`, `zappy_order`, `zappy_collect`,
   `home_rent`, `home_buy`, `home_pay`, `set_home`, `buy_furniture`, `furnish`.
 - ServerMsg: `{t:'order', ...}` (ready/delivered events), `{t:'home', ...}` (live layout edits).
+
+## As built: street vendor stalls (Sonnet)
+`client/src/world/Stalls.ts`: `STALLS` lists the vendors who work from a stall (so far Fatima Aunty at `fatima_stall`, customer side `fatima_stall_side`); add an entry to give another vendor NPC a stall. `buildStall(spec)` builds a procedural handcart (painted body, wooden top, two wheels, striped umbrella with vertex-coloured canopy, tawa, kettle, canvas name board, an emissive bulb and a static additive halo sprite for night; no real light and no per-frame work). `Stalls.update(player)` builds each stall once when the player is within 260 m (the ground height needs the city loaded), places the cart between the vendor and the customer spot facing the customers, and adds a static box collider. Wired from `ClientSystems.update`. Pictures: shots stall_day.jpg and stall_night2.jpg.

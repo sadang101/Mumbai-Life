@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildStreets, filletPts, simplifyPts, subPolyline, polyLength } from './streets.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -33,7 +34,8 @@ function hash(n) {
   x ^= x >>> 16;
   x = Math.imul(x, 0x45d9f3b) >>> 0;
   x ^= x >>> 16;
-  return x / 4294967296;
+  // ">>> 0": the XOR above yields a signed value, and a negative hash gave half the city 0.6 m "buildings".
+  return (x >>> 0) / 4294967296;
 }
 
 function polygonArea(pts) {
@@ -151,6 +153,19 @@ const ROAD_WIDTH = {
   residential: 6, unclassified: 6, living_street: 5, service: 4, road: 5,
   pedestrian: 5, track: 3, footway: 2, path: 1.6, steps: 2, cycleway: 2, corridor: 2,
 };
+/** Carriageway width of a highway way (drawn roads and the road graph use the same number). */
+function roadWidth(t) {
+  let width = ROAD_WIDTH[t.highway] ?? 5;
+  const lanes = parseInt(t.lanes, 10);
+  if (lanes > 0 && width >= 5) width = Math.max(width, lanes * 3.3);
+  return width;
+}
+/** Footpath width beside a road (the same rule as client/src/world/RoadNetwork.ts pavementWidth). */
+const pavementWidth = (w) => (w <= 4 ? 0 : w < 6 ? 1.4 : w < 9.5 ? 2.2 : 3);
+const STREET_MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link']);
+const STREET_MINOR = new Set(['tertiary', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'road']);
+/** Roads drawn as carriageways (cut back and joined at junctions); footways and paths are not. */
+const isStreet = (t) => !!t?.highway && (STREET_MAJOR.has(t.highway) || STREET_MINOR.has(t.highway) || t.highway === 'service') && !t.area && !(t.tunnel && t.tunnel !== 'no');
 const SKIP_HIGHWAY = new Set(['proposed', 'construction', 'abandoned', 'platform', 'bus_stop', 'elevator', 'raceway']);
 
 const GREEN_KIND = (t) =>
@@ -189,7 +204,7 @@ function chunk(cx, cz) {
   const k = key(cx, cz);
   let c = chunks.get(k);
   if (!c) {
-    c = { cx, cz, roads: [], rails: [], platforms: [], buildings: [], green: [], water: [], waterLines: [], trees: [], pois: [], stations: [] };
+    c = { cx, cz, roads: [], junctions: [], rails: [], platforms: [], buildings: [], green: [], water: [], waterLines: [], trees: [], pois: [], stations: [] };
     chunks.set(k, c);
   }
   return c;
@@ -229,9 +244,7 @@ for (const w of ways.values()) {
   if (t.natural === 'coastline') { coastlines.push(pts); continue; }
 
   if (t.highway && !SKIP_HIGHWAY.has(t.highway) && !t.area) {
-    let width = ROAD_WIDTH[t.highway] ?? 5;
-    const lanes = parseInt(t.lanes, 10);
-    if (lanes > 0 && width >= 5) width = Math.max(width, lanes * 3.3);
+    const width = roadWidth(t);
     const road = {
       k: t.highway,
       w: width,
@@ -240,8 +253,11 @@ for (const w of ways.values()) {
       tu: t.tunnel && t.tunnel !== 'no' ? 1 : undefined,
       o: t.oneway === 'yes' ? 1 : undefined,
     };
-    const simple = simplify(pts, 0.5);
-    splitPolyline(simple, (cx, cz, p) => chunk(cx, cz).roads.push({ ...road, p: flat(p) }));
+    // Carriageways are added after this loop from the street pieces (streets.mjs); paths are smoothed here.
+    if (!isStreet(t)) {
+      const simple = filletPts(simplifyPts(pts, 0.6), 4);
+      splitPolyline(simple, (cx, cz, p) => chunk(cx, cz).roads.push({ ...road, p: flat(p) }));
+    }
     if (!['footway', 'path', 'steps', 'cycleway', 'corridor', 'track'].includes(t.highway)) {
       overview.roads.push({ k: t.highway, n: road.n, p: simplify(pts, 3).flatMap(([x, z]) => [Math.round(x), Math.round(z)]) });
     }
@@ -536,6 +552,100 @@ for (let cx = cx0; cx <= cx1; cx++) {
   }
 }
 
+// ---------------------------------------------------------------- streets: drawn roads, junctions, road graph
+// One geometry for what is drawn and what moves on it (streets.mjs): pieces between junctions, cleaned and
+// with rounded bends, cut back at junctions which get their own patch, footpath corners and zebras.
+const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'road']);
+const roadGraph = { nodes: [], edges: [], junctions: [] };
+/** Every carriageway piece uncut (for picking places off the road; see roadGrid). */
+const streetLines = [];
+{
+  const streetWays = [...ways.values()].filter((w) => isStreet(w.tags) && w.nodes?.length >= 2);
+  const input = [];
+  for (const w of streetWays) {
+    const t = w.tags;
+    const ids = w.nodes.filter((id) => nodes.has(id));
+    if (ids.length < 2) continue;
+    const width = roadWidth(t);
+    const major = STREET_MAJOR.has(t.highway);
+    const minor = STREET_MINOR.has(t.highway);
+    input.push({ way: w, nodes: ids, pts: ids.map((id) => nodes.get(id)), w: width, pw: major || minor ? pavementWidth(width) : 0, major });
+  }
+  const { pieces, junctions } = buildStreets(input);
+  let trimmedAway = 0;
+  for (const pc of pieces) {
+    const t = pc.road.way.tags;
+    const road = {
+      k: t.highway, w: pc.road.w, n: t.name ?? t['name:en'] ?? undefined,
+      b: t.bridge && t.bridge !== 'no' ? 1 : undefined, o: t.oneway === 'yes' ? 1 : undefined,
+    };
+    const end = pc.len - pc.trimB;
+    if (end - pc.trimA < 0.4) { trimmedAway++; continue; }
+    const p = pc.trimA > 0 || pc.trimB > 0 ? subPolyline(pc.pts, pc.trimA, end) : pc.pts;
+    // Each end that was cut back at a junction is marked, so the client knows the footpath meets a corner there.
+    splitPolyline(p, (cx, cz, q) => chunk(cx, cz).roads.push({ ...road, p: flat(q) }));
+  }
+  for (const pc of pieces) {
+    const t = pc.road.way.tags;
+    streetLines.push({ k: t.highway, w: pc.road.w, n: t.name ?? t['name:en'] ?? undefined, b: t.bridge && t.bridge !== 'no' ? 1 : undefined, p: flat(pc.pts) });
+  }
+  for (const j of junctions) {
+    const [cx, cz] = chunkOf(j.x, j.z);
+    // Compact: the node and, per road end in order round it, [ux, uz, half width, footpath width, cut-back,
+    // main road]. The client draws the patch, kerb corners, corner footpaths and zebras from these
+    // (client/src/world/junctions.ts), so the outline is computed in one place only.
+    const r3 = (v) => Math.round(v * 1000) / 1000;
+    // Last number per end: bit 1 = main road (painted kerbs), bit 2 = a zebra crossing goes across it here.
+    // Zebras only at junctions of three or more roads, on roads with footpaths, not round a roundabout,
+    // and only where the road is long enough between its two junctions to hold one (short stubs between
+    // junctions that sit close together used to get a zebra in the middle of the junction).
+    const flags = (e) => {
+      const free = e.pc.len - e.pc.trimA - e.pc.trimB;
+      const zebra = j.ends.length >= 3 && e.pw > 0 && e.pc.road.way.tags.junction !== 'roundabout' && free >= 9;
+      return (e.major ? 1 : 0) | (zebra ? 2 : 0);
+    };
+    chunk(cx, cz).junctions.push([r1(j.x), r1(j.z), ...j.ends.flatMap((e) => [r3(e.ux), r3(e.uz), r1(e.h), r1(e.pw), r1(e.trim), flags(e)])]);
+  }
+  console.log(`streets: ${pieces.length} pieces, ${junctions.length} junctions (${trimmedAway} pieces wholly inside a junction)`);
+
+  // The road graph for traffic and pedestrians: the same pieces, uncut, with how far each end is cut back.
+  const index = new Map();
+  const nodeIdx = (id) => {
+    let i = index.get(id);
+    if (i === undefined) {
+      const p = nodes.get(id);
+      i = roadGraph.nodes.length / 2;
+      roadGraph.nodes.push(r1(p[0]), r1(p[1]));
+      index.set(id, i);
+    }
+    return i;
+  };
+  const edgeOf = new Map();
+  for (const pc of pieces) {
+    const t = pc.road.way.tags;
+    if (!DRIVABLE.has(t.highway) || t.access === 'no' || t.motor_vehicle === 'no') continue;
+    const mid = pc.pts[Math.floor(pc.pts.length / 2)];
+    if (!inBounds(mid[0], mid[1], 200)) continue;
+    const oneway = t.oneway === 'yes' || t.junction === 'roundabout' ? 1 : t.oneway === '-1' ? -1 : 0;
+    let a = pc.a, b = pc.b, pts = pc.pts, trimA = pc.trimA, trimB = pc.trimB;
+    if (oneway === -1) { pts = [...pts].reverse(); [a, b] = [b, a]; [trimA, trimB] = [trimB, trimA]; }
+    edgeOf.set(pc, { idx: roadGraph.edges.length, flipped: oneway === -1 });
+    roadGraph.edges.push([nodeIdx(a), nodeIdx(b), r1(pc.road.w), oneway ? 1 : 0, flat(pts), r1(trimA), r1(trimB)]);
+  }
+  // Junction rings for walkers: the graph edges meeting at each junction in order round it (0 = edge starts here).
+  for (const j of junctions) {
+    const ring = [];
+    for (const e of j.ends) {
+      const g = edgeOf.get(e.pc);
+      if (!g) continue;
+      const atStart = (e.end === 'a') !== g.flipped;
+      ring.push([g.idx, atStart ? 0 : 1]);
+    }
+    if (ring.length >= 2 && index.has(j.node)) roadGraph.junctions.push([index.get(j.node), ring]);
+  }
+  console.log(`road graph: ${roadGraph.nodes.length / 2} nodes, ${roadGraph.edges.length} edges, ${roadGraph.junctions.length} junctions`);
+}
+
 // ---------------------------------------------------------------- spawn point
 const dadar = stationList.find((s) => /^dadar/i.test(s.n) && s.k === 'rail') ?? { x: 0, z: 0 };
 let spawn = [dadar.x, 1, dadar.z], best = Infinity;
@@ -552,16 +662,27 @@ for (const c of chunks.values()) {
 // ---------------------------------------------------------------- story & gameplay places
 // Places are picked from real map data with simple rules so they land somewhere sensible
 // (a real chawl-sized building, a pavement outside the station, a café near Lower Parel...).
+// Carriageways come from the street pieces uncut (`streetLines`): the drawn roads are cut back at
+// junctions, and a junction patch is road too (a story spot must not land in one). Other ways (lanes,
+// service roads not in the street set) still come from the chunks.
 const roadGrid = new Map();
 const RG = 40;
-for (const c of chunks.values()) {
+for (const c of [{ roads: streetLines }, ...chunks.values()]) {
   for (const r of c.roads) {
-    if (['footway', 'path', 'steps', 'cycleway', 'corridor', 'track'].includes(r.k) || r.tu || r.b) continue;
+    // Bridges count: flyovers are drawn on the ground in this game, so nothing may stand on one.
+    if (['footway', 'path', 'steps', 'cycleway', 'corridor', 'track'].includes(r.k) || r.tu) continue;
     for (let i = 0; i < r.p.length - 2; i += 2) {
-      const seg = { ax: r.p[i], az: r.p[i + 1], bx: r.p[i + 2], bz: r.p[i + 3], w: r.w, k: r.k, n: r.n };
-      const k = `${Math.floor((seg.ax + seg.bx) / 2 / RG)},${Math.floor((seg.az + seg.bz) / 2 / RG)}`;
-      if (!roadGrid.has(k)) roadGrid.set(k, []);
-      roadGrid.get(k).push(seg);
+      // Long straight segments are filed in pieces of at most 20 m (a segment is found by its midpoint's
+      // cell, and a 300 m stretch of Marine Drive was invisible from the promenade next to it).
+      const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 20));
+      for (let j = 0; j < n; j++) {
+        const f0 = j / n, f1 = (j + 1) / n;
+        const seg = { ax: ax + (bx - ax) * f0, az: az + (bz - az) * f0, bx: ax + (bx - ax) * f1, bz: az + (bz - az) * f1, w: r.w, k: r.k, n: r.n };
+        const k = `${Math.floor((seg.ax + seg.bx) / 2 / RG)},${Math.floor((seg.az + seg.bz) / 2 / RG)}`;
+        if (!roadGrid.has(k)) roadGrid.set(k, []);
+        roadGrid.get(k).push(seg);
+      }
     }
   }
 }
@@ -592,22 +713,83 @@ function doorOf(b) {
     const a = ring[i], q = ring[(i + 1) % ring.length];
     const mx = (a[0] + q[0]) / 2, mz = (a[1] + q[1]) / 2;
     const road = nearestRoad(mx, mz);
-    if (road && (!best || road.d < best.d)) best = { d: road.d, mx, mz };
+    if (!road) continue;
+    // Room between this wall and the road's edge. OSM footprints often overlap the carriageway; a
+    // door on such a wall opens straight into traffic (the first Shanti Niwas door did), so walls
+    // with room for a doorstep win, nearest road first; without any, take the roomiest.
+    const clear = road.d - road.w / 2;
+    // Open ground straight out from the wall, in metres (up to 14): a door facing the next building
+    // 3 m away is an alley, not an entrance (and no camera fits in it).
+    const ex = q[0] - a[0], ez = q[1] - a[1], el = Math.hypot(ex, ez) || 1;
+    let ux = -ez / el, uz = ex / el;
+    if (ux * (mx - c[0]) + uz * (mz - c[1]) < 0) { ux = -ux; uz = -uz; }
+    let open = 14;
+    for (let t = 1; t < 14; t += 0.75) if (inBuilding(mx + ux * t, mz + uz * t, 0.2)) { open = t; break; }
+    const cand = { d: road.d, clear, open, mx, mz, a, q };
+    const good = (k) => k.clear >= 1.6 && k.open >= 8;
+    const ok = good(cand), bestOk = best && good(best);
+    if (!best || (ok && !bestOk) || (ok === bestOk && (ok ? road.d < best.d : clear > best.clear))) best = cand;
   }
   if (!best) return { x: c[0], z: c[1] };
   const ox = best.mx - c[0], oz = best.mz - c[1], ol = Math.hypot(ox, oz) || 1;
-  return { x: r1(best.mx + (ox / ol) * 1.4), z: r1(best.mz + (oz / ol) * 1.4) };
+  // The wall itself (midpoint, outward normal, length), so the game can hang a real door on it.
+  const wx = best.q[0] - best.a[0], wz = best.q[1] - best.a[1], wl = Math.hypot(wx, wz) || 1;
+  let nx = -wz / wl, nz = wx / wl;
+  if (nx * ox + nz * oz < 0) { nx = -nx; nz = -nz; }
+  const wall = { x: r1(best.mx), z: r1(best.mz), nx: Math.round(nx * 1000) / 1000, nz: Math.round(nz * 1000) / 1000, len: r1(wl), clear: r1(best.clear), open: r1(best.open) };
+  return { x: r1(best.mx + (ox / ol) * 1.4), z: r1(best.mz + (oz / ol) * 1.4), wall };
 }
 const railStations = stationList.filter((s) => s.k === 'rail');
 const stationNamed = (re) => railStations.find((s) => re.test(s.n));
 const places = {};
 const put = (id, x, z, extra = {}) => { places[id] = { x: r1(x), z: r1(z), ...extra }; };
-/** A pavement point beside the nearest proper road, `back` metres from its centreline. */
+// Building lookup so story spots never land inside a wall (Marine Drive's marker sat in a shop).
+const BG = 60;
+const buildingGrid = new Map();
+for (const b of allBuildings) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i]); x1 = Math.max(x1, b.p[i]); z0 = Math.min(z0, b.p[i + 1]); z1 = Math.max(z1, b.p[i + 1]); }
+  for (let gx = Math.floor((x0 - 2) / BG); gx <= Math.floor((x1 + 2) / BG); gx++) for (let gz = Math.floor((z0 - 2) / BG); gz <= Math.floor((z1 + 2) / BG); gz++) {
+    const k = `${gx},${gz}`;
+    if (!buildingGrid.has(k)) buildingGrid.set(k, []);
+    buildingGrid.get(k).push(b);
+  }
+}
+/** True when (x,z) is inside a building footprint or within `margin` metres of one of its walls. */
+function inBuilding(x, z, margin = 0.35) {
+  for (const b of buildingGrid.get(`${Math.floor(x / BG)},${Math.floor(z / BG)}`) ?? []) {
+    const p = b.p, n = p.length / 2;
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const ax = p[i * 2], az = p[i * 2 + 1], bx = p[j * 2], bz = p[j * 2 + 1];
+      if ((az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+      const vx = bx - ax, vz = bz - az, l2 = vx * vx + vz * vz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2));
+      if (Math.hypot(x - (ax + vx * t), z - (az + vz * t)) < margin) return true;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+/**
+ * A pavement point beside the nearest proper road, `back` metres from its edge. If that spot is inside
+ * a building it tries the other side, then slides along the road, and takes the first clear spot.
+ */
 function pavement(x, z, back = 1.5, filter) {
   const r = nearestRoad(x, z, filter);
   if (!r) return { x, z };
   const side = Math.sign((x - r.px) * r.nx + (z - r.pz) * r.nz) || 1;
-  return { x: r.px + r.nx * side * (r.w / 2 + back), z: r.pz + r.nz * side * (r.w / 2 + back), road: r.n };
+  const tx = -r.nz, tz = r.nx; // along the road
+  const off = r.w / 2 + back;
+  for (const along of [0, 5, -5, 10, -10, 18, -18, 28, -28]) {
+    for (const s of [side, -side]) {
+      const px = r.px + tx * along + r.nx * s * off, pz = r.pz + tz * along + r.nz * s * off;
+      // Off buildings, and off every carriageway (beside one road can be on another at a junction).
+      const other = nearestRoad(px, pz);
+      if (!inBuilding(px, pz) && !(other && other.d < other.w / 2 + 0.4)) return { x: px, z: pz, road: r.n };
+    }
+  }
+  return { x: r.px + r.nx * side * off, z: r.pz + r.nz * side * off, road: r.n };
 }
 
 const dadarW = stationNamed(/^Dadar$/) ?? railStations[0] ?? { x: 0, z: 0, n: 'Dadar' };
@@ -648,10 +830,11 @@ put('dadar_station', dadarW.x, dadarW.z, { name: 'Dadar station' });
 }
 // Crime, justice and market places (Phases 6–7): pavement spots beside the real locations.
 {
-  const at = (id, lat, lon, name) => {
+  // `shift` moves the spot off the pavement by fixed metres (east, south), onto the open ground a set needs.
+  const at = (id, lat, lon, name, shift = [0, 0]) => {
     const [x, z] = project(lat, lon);
     const p = pavement(x, z, 1.6);
-    put(id, p.x, p.z, { name });
+    put(id, p.x + shift[0], p.z + shift[1], { name });
   };
   at('jail_gate', 18.9733, 72.8258, 'Arthur Road Jail');
   at('court', 18.9295, 72.8322, 'City Civil & Sessions Court');
@@ -662,10 +845,66 @@ put('dadar_station', dadarW.x, dadarW.z, { name: 'Dadar station' });
   at('crime_branch', 18.9465, 72.8347, 'Mumbai Police HQ · Crime Branch');
   at('rohan_office', 19.0596, 72.8295, 'Mehta Ventures, Bandra');
   // Act 2 thriller (STORY.md ch. 18–21)
-  at('marine_drive', 18.9440, 72.8232, 'Marine Drive promenade');
+  // The promenade is the sea side of the road (west). pavement() takes whichever side the point is
+  // nearer, which was the inland side: the Marine Drive scenes showed tarmac and no sea.
+  {
+    // Walk west from the road to the sea (the water grid), and stand a few metres before it: off every
+    // carriageway (Marine Drive is several lanes wide here) and on the sea-wall promenade.
+    const [mx, mz] = project(18.9440, 72.8232);
+    const wet = (x, z) => { const i0 = gi(Math.round((x - gx0) / CELL) * CELL + gx0, Math.round((z - gz0) / CELL) * CELL + gz0); return i0 >= 0 && grid[i0] === 1; };
+    const onRoad = (x, z) => { const r = nearestRoad(x, z); return !!r && r.d < r.w / 2 + 0.5; };
+    let spot = null;
+    for (let t = 0; t < 400; t += 1.5) {
+      // Dry means no water cell within a cell and a half (terrain slopes down to the sea across one cell).
+      if (wet(mx - t, mz)) { const dry = (x, z) => [-1, 0, 1].every((i) => [-1, 0, 1].every((j) => !wet(x + i * CELL * 1.5, z + j * CELL * 1.5))); for (let back = 2; back < 60; back += 1.5) { const x = mx - t + back; if (dry(x, mz) && !onRoad(x, mz) && !inBuilding(x, mz)) { spot = [x, mz]; break; } } break; }
+    }
+    if (spot) put('marine_drive', spot[0], spot[1], { name: 'Marine Drive promenade' });
+    else at('marine_drive', 18.9440, 72.8232, 'Marine Drive promenade');
+  }
   at('byculla_lane', 18.9772, 72.8344, 'Old mill lane, Byculla');
   at('meera_flat', 18.9707, 72.8226, "Meera's building, Agripada");
+  // The wedding (STORY.md ch. 37 "Shaadi", RELATIONSHIP.md): haldi is on the chawl terrace.
+  // The wedding sets (client/src/world/WeddingSets.ts) stand on open ground found near each pavement spot.
+  at('sangeet_hall', 19.0250, 72.8382, 'Kohinoor Hall, Dadar (sangeet)', [4, -10]);
+  at('wedding_mandap', 19.0276, 72.8393, 'Shivaji Park lawns (mandap)', [-12, 0]);
+  at('mount_mary', 19.0467, 72.8222, 'Mount Mary Basilica, Bandra', [12, -2]);
+  at('reception_hall', 19.0160, 72.8170, 'The Dome, Worli (reception)', [8, 14]);
   at('hotel_gala', 18.9217, 72.8330, 'The Gateway Palace Hotel, Colaba');
+  // Date spots (server/src/dates.ts): being there together in the evening counts as a date.
+  at('bandstand', 19.0458, 72.8196, 'Bandstand promenade, Bandra');
+  at('juhu_beach', 19.0990, 72.8265, 'Juhu Beach');
+  at('gateway', 18.9220, 72.8347, 'Gateway of India');
+  // Act 4 "Missing" (STORY.md ch. 41): where Anna is held, a few hundred metres inside from the dock gate.
+  at('docks_godown', 18.9558, 72.8478, 'Godown 7, Mazagaon Dock');
+  // The gala (STORY.md ch. 39) is held on a party deck built out over the water next to the hotel
+  // (client/src/world/StorySets.ts), along the shortest way from the hotel's pavement to the sea. The
+  // water mask is only good to a cell (10 m) and the seafront road runs right along the shore, so the
+  // deck's land edge is put 3 m beyond the last carriageway on the way out (on the promenade), or at the
+  // mask's shoreline if that is further. The place is the deck's centre, 10 m past that edge.
+  {
+    const h = places.hotel_gala;
+    let best = null;
+    for (let cx = -20; cx <= 20; cx++) {
+      for (let cz = -20; cz <= 20; cz++) {
+        const x = Math.round((h.x - gx0) / CELL) * CELL + gx0 + cx * CELL, z = Math.round((h.z - gz0) / CELL) * CELL + gz0 + cz * CELL;
+        const i0 = gi(x, z);
+        if (i0 < 0 || grid[i0] !== 1) continue;
+        const d = Math.hypot(x - h.x, z - h.z);
+        if (!best || d < best.d) best = { x, z, d };
+      }
+    }
+    if (best && best.d > 1) {
+      const dx = (best.x - h.x) / best.d, dz = (best.z - h.z) / best.d;
+      const shore = Math.max(2, best.d - CELL / 2);
+      let lastRoad = 0;
+      for (let t = 0; t < shore + 25; t += 0.5) {
+        const r = nearestRoad(h.x + dx * t, h.z + dz * t);
+        if (r && r.d < r.w / 2 + 0.3) lastRoad = t;
+      }
+      const edge = Math.max(shore, lastRoad + 3);
+      put('gala_deck', h.x + dx * (edge + 10), h.z + dz * (edge + 10), { name: 'The Gateway Palace sea deck', shore: r1(shore), edge: r1(edge) });
+    }
+  }
 }
 // The chawl: a 3–5 storey building 150–450 m west of Dadar station with a road at its door
 {
@@ -680,13 +919,23 @@ put('dadar_station', dadarW.x, dadarW.z, { name: 'Dadar station' });
     if (d < 150 || d > 450 || c[0] > dadarW.x - 40) continue;
     const road = nearestRoad(c[0], c[1]);
     if (!road || road.d > Math.sqrt(area) / 2 + 12) continue;
+    // The home needs a real doorstep: a wall with room in front of it, long enough for a door, bench and
+    // letter boxes, and not so far from its road that the door faces a back yard.
+    const dw = doorOf(b).wall;
+    if (!dw || dw.clear < 1.6 || dw.clear > 9 || dw.len < 7 || dw.open < 8) continue;
     const s = Math.abs(d - 260) + Math.abs(area - 350) * 0.05;
     if (s < score) { score = s; best = b; }
   }
   if (best) {
     const door = doorOf(best);
     const c = centroid(ringOf(best));
-    put('chawl_gate', door.x, door.z, { name: 'Shanti Niwas Chawl', building: best.id });
+    put('chawl_gate', door.x, door.z, { name: 'Shanti Niwas Chawl', building: best.id, door: door.wall });
+    // Where the caretaker stands: beside the door with his back to the wall, not out in the lane.
+    // (Story characters stand 0.6 m east and south of their place, hence the -0.6.)
+    if (door.wall) {
+      const w = door.wall, side = Math.min(2.0, Math.max(1.3, w.len / 2 - 0.6));
+      put('kaka_spot', w.x - w.nz * side + w.nx * 0.7 - 0.6, w.z + w.nx * side + w.nz * 0.7 - 0.6, { name: 'Shanti Niwas gate' });
+    }
     put('terrace', c[0], c[1], { y: r1(best.h), name: 'Chawl terrace' });
   } else {
     put('chawl_gate', dadarW.x - 250, dadarW.z, { name: 'Shanti Niwas Chawl' });
@@ -774,10 +1023,10 @@ console.log(`places: ${Object.keys(places).length}, shops: ${shopsOut.length}, a
 // ---------------------------------------------------------------- suburban rail lines
 // Each line is traced through the real track network: shortest path between consecutive stations.
 const LINES = [
-  { id: 'WR', name: 'Western Line', color: '#c1121f', stops: ['Churchgate', 'Marine Lines', 'Charni Road', 'Grant Road', 'Mumbai Central', 'Mahalaxmi', 'Lower Parel', 'Prabhadevi', 'Dadar', 'Matunga Road', 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri'] },
-  { id: 'CR', name: 'Central Line', color: '#e9a100', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Byculla', 'Chinchpokli', 'Currey Road', 'Parel', 'Dadar', 'Matunga', 'Sion', 'Kurla', 'Vidyavihar', 'Ghatkopar'] },
-  { id: 'HR', name: 'Harbour Line', color: '#6a4c93', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', "King's Circle", 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri'] },
-  { id: 'HK', name: 'Harbour Line (Kurla branch)', color: '#9d4edd', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', 'Guru Tegh Bahadur Nagar', 'Chuna Bhatti', 'Kurla'] },
+  { id: 'WR', name: 'Western Line', color: '#c1121f', stops: ['Churchgate', 'Marine Lines', 'Charni Road', 'Grant Road', 'Mumbai Central', 'Mahalaxmi', 'Lower Parel', 'Prabhadevi', 'Dadar', 'Matunga Road', 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri', 'Jogeshwari (Western Line)', 'Ram Mandir', 'Goregaon', 'Malad', 'Kandivali', 'Borivali', 'Dahisar'] },
+  { id: 'CR', name: 'Central Line', color: '#e9a100', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Byculla', 'Chinchpokli', 'Currey Road', 'Parel', 'Dadar', 'Matunga', 'Sion', 'Kurla', 'Vidyavihar', 'Ghatkopar', 'Vikhroli', 'Kanjur Marg', 'Bhandup', 'Nahur', 'Mulund'] },
+  { id: 'HR', name: 'Harbour Line', color: '#6a4c93', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', "King's Circle", 'Mahim Junction', 'Bandra', 'Khar Road', 'Santa Cruz', 'Vile Parle', 'Andheri', 'Jogeshwari (Harbour Line)', 'Ram Mandir', 'Goregaon'] },
+  { id: 'HK', name: 'Harbour Line (Kurla branch)', color: '#9d4edd', stops: ['Mumbai CSMT', 'Masjid', 'Sandhurst Road', 'Dockyard Road', 'Reay Road', 'Cotton Green', 'Sewri', 'Guru Tegh Bahadur Nagar', 'Chuna Bhatti', 'Kurla', 'Tilak Nagar', 'Chembur', 'Govandi', 'Mankhurd'] },
 ];
 const railLines = [];
 {
@@ -889,48 +1138,6 @@ const railLines = [];
     railLines.push({ id: line.id, name: line.name, color: line.color, length: r1(cum[cum.length - 1]), pts: flat(pts), stops: stopList });
     console.log(`rail ${line.id}: ${(cum[cum.length - 1] / 1000).toFixed(1)} km, ${stopList.length} stops`);
   }
-}
-
-// ---------------------------------------------------------------- road graph for driving and routing
-const DRIVABLE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'residential', 'unclassified', 'living_street', 'road']);
-const roadGraph = { nodes: [], edges: [] };
-{
-  const drive = [...ways.values()].filter((w) => w.tags && DRIVABLE.has(w.tags.highway) && w.nodes && !(w.tags.access === 'no' || w.tags.motor_vehicle === 'no'));
-  const uses = new Map();
-  for (const w of drive) w.nodes.forEach((n, i) => uses.set(n, (uses.get(n) ?? 0) + (i === 0 || i === w.nodes.length - 1 ? 2 : 1)));
-  const index = new Map();
-  const nodeIdx = (id) => {
-    let i = index.get(id);
-    if (i === undefined) {
-      const p = nodes.get(id);
-      i = roadGraph.nodes.length / 2;
-      roadGraph.nodes.push(r1(p[0]), r1(p[1]));
-      index.set(id, i);
-    }
-    return i;
-  };
-  for (const w of drive) {
-    const t = w.tags;
-    let width = ROAD_WIDTH[t.highway] ?? 6;
-    const lanes = parseInt(t.lanes, 10);
-    if (lanes > 0) width = Math.max(width, lanes * 3.3);
-    const oneway = t.oneway === 'yes' || t.junction === 'roundabout' ? 1 : t.oneway === '-1' ? -1 : 0;
-    let start = 0;
-    for (let i = 1; i < w.nodes.length; i++) {
-      if (i < w.nodes.length - 1 && (uses.get(w.nodes[i]) ?? 0) < 2) continue;
-      let seg = w.nodes.slice(start, i + 1).map((id) => nodes.get(id)).filter(Boolean);
-      if (seg.length >= 2) {
-        let a = w.nodes[start], b = w.nodes[i];
-        if (oneway === -1) { seg = seg.reverse(); [a, b] = [b, a]; }
-        const mid = seg[Math.floor(seg.length / 2)];
-        if (inBounds(mid[0], mid[1], 200)) {
-          roadGraph.edges.push([nodeIdx(a), nodeIdx(b), r1(width), oneway ? 1 : 0, flat(simplify(seg, 0.8))]);
-        }
-      }
-      start = i;
-    }
-  }
-  console.log(`road graph: ${roadGraph.nodes.length / 2} nodes, ${roadGraph.edges.length} edges`);
 }
 
 // ---------------------------------------------------------------- overview water mask (RLE @ 20 m)

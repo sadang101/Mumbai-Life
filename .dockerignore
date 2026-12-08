@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+client/dist
+server/data
+server/config/accounts.json
+server/config/dev-seed.json
+tools/osm/raw
+tools/models/raw
+docs/screenshots
+*.log
+.claude

@@ -28,6 +28,8 @@ export interface ModuleHost {
   jointTxn(by: string, text: string, amount: number): void;
   /** Feeds a quest-step event to the quest engine (e.g. 'bail_paid'). */
   questEvent(pid: string, kind: string, value: string): void;
+  /** An NPC's trust in a player (NPC memory). */
+  trustOf(pid: string, npc: string): number;
 }
 
 export interface ServerModule {

@@ -8,11 +8,16 @@ import { CityEvents } from './CityEvents.ts';
 import { Profiler } from '../engine/Profiler.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { ACCOUNTS, DEFAULT_LOOK, INTERACTION_BY_ID, JOB_BY_ID, NET_SEND_HZ, formatClock, toGameTime, type Look, type PlayerPublic, type ServerMsg } from '@ml/shared';
+import { streetSpot, ACCOUNTS, DEFAULT_LOOK, INTERACTION_BY_ID, JOB_BY_ID, NET_SEND_HZ, formatClock, toGameTime, weatherAt, type Look, type PlayerPublic, type ServerMsg } from '@ml/shared';
 import { AnimatedCharacter, type ActionName, type PoseName } from '../characters/AnimatedCharacter.ts';
-import { CallManager, messagesApp, openClothes, openCreator, openInteractMenu, showAsk, type SocialContext } from '../ui/social.ts';
+import { CallManager, messagesApp, openClothes, openCreator, openInteractMenu, showAsk, showProposal, type SocialContext } from '../ui/social.ts';
 import { AvatarLibrary } from '../characters/AvatarLibrary.ts';
 import { Input } from '../engine/Input.ts';
+import { Sound } from '../engine/Sound.ts';
+import { openPauseMenu } from '../ui/PauseMenu.ts';
+import { rollCredits } from '../ui/Credits.ts';
+import { Weather } from '../world/Weather.ts';
+import { Landmarks } from '../world/landmarks/Landmarks.ts';
 import { Physics } from '../engine/Physics.ts';
 import type { Connection } from '../net/Connection.ts';
 import { CameraRig } from '../player/CameraRig.ts';
@@ -25,6 +30,7 @@ import { LifeHud } from '../ui/LifeHud.ts';
 import { MapRenderer } from '../ui/MapRenderer.ts';
 import { Modal, kindLabel, openChoice, openInventory, openKitchen, openShop } from '../ui/Panels.ts';
 import { Phone } from '../ui/Phone.ts';
+import { BigMap } from '../ui/BigMap.ts';
 import { ChunkManager } from '../world/ChunkManager.ts';
 import { ChawlInterior } from '../world/Interior.ts';
 import type { Manifest, Overview } from '../world/mapTypes.ts';
@@ -39,11 +45,14 @@ import { StoryDirector } from './StoryDirector.ts';
 import { Transport } from './Transport.ts';
 import { registerTransportApps } from '../ui/transportApps.ts';
 import { ClientSystems } from './Systems.ts';
+import { WALK_IN } from './ShopVisit.ts';
 import { setMenuStations } from '@ml/shared';
 import { RoadNetwork } from '../world/RoadNetwork.ts';
 import { Traffic } from '../world/Traffic.ts';
 import { Crowd } from '../world/Crowd.ts';
 import { Trains } from '../world/Trains.ts';
+import { Railway } from '../world/Railway.ts';
+import { layoutLines } from '../world/railLayout.ts';
 import { setVehicleNight } from '../world/vehicleModels.ts';
 import type { RailLineData } from '@ml/shared';
 
@@ -80,6 +89,8 @@ export class Game {
   private me: PlayerPublic;
   private stationNames: Manifest['stations'];
   private lastArea = '';
+  /** The full-screen map (minimap click or M). */
+  private bigMap!: BigMap;
   private areaCheck = 0;
 
   readonly state: PlayerState;
@@ -89,6 +100,7 @@ export class Game {
   private interior!: ChawlInterior;
   private delivery!: DeliveryJob;
   private trains!: Trains;
+  private railway!: Railway;
   private roads!: RoadNetwork;
   private traffic!: Traffic;
   private transport!: Transport;
@@ -102,6 +114,14 @@ export class Game {
   private traveling = false;
   private activity: string | undefined;
   private wasInside = false;
+  private sound = new Sound();
+  private wasIndoors = false;
+  /** Point lights of the rooms built off the map; each is only switched on near the player. */
+  private roomLights: THREE.PointLight[] | null = null;
+  private tmpLight = new THREE.Vector3();
+  /** Seconds in a row below 45 fps / above 58 fps, for dynamic resolution. */
+  private dynRes = { slow: 0, fast: 0 };
+  private menuAt = 0;
   /** Last outdoor position: chunks stay loaded around it while indoors. */
   private outdoor = new THREE.Vector3();
   private calls!: CallManager;
@@ -115,6 +135,14 @@ export class Game {
   private social!: SocialContext;
   /** Look currently shown on our own character (key), and the one we're building. */
   private lookKey = '';
+  /** The end credits while they roll; creditsDue once the story is finished and they have not been seen. */
+  private credits: { close(): void } | null = null;
+  private creditsDue = false;
+  /** Monsoon rain (shared/src/game/weather.ts decides it from the clock; flag `storm` forces it). */
+  private weather!: Weather;
+  /** Hand-built landmark models (Gateway, CSMT, ...); `landmarks` is the map's list of points of interest. */
+  private sights!: Landmarks;
+  private rainNow = 0;
   private lookBuild: Promise<void> = Promise.resolve();
   private remoteLooks = new Map<string, string>();
   /** Character-creator / try-on camera: orbit in front of the player. */
@@ -171,12 +199,18 @@ export class Game {
     // Restaurant price tiers follow the neighbourhood (nearest station).
     setMenuStations(this.manifest.stations.filter((s) => s.k === 'rail'));
     this.landmarks = landmarks;
-    this.trains = new Trains(rail, this.quality.shadowMapSize > 0);
+    // Each line on its own pair of tracks, with stations where the trains stop (Railway.ts).
+    const laid = layoutLines(rail);
+    this.trains = new Trains(laid.lines, this.quality.shadowMapSize > 0);
     this.scene.add(this.trains.group);
+    this.railway = new Railway(laid.lines, laid.index, this.physics, this.mats, this.quality.shadowMapSize > 0, (id, dir) => this.trains.profile(id, dir));
+    this.scene.add(this.railway.group);
     this.traffic = new Traffic(roads, this.quality.name === 'high' ? 60 : this.quality.name === 'medium' ? 40 : 22, this.quality.shadowMapSize > 0);
     this.scene.add(this.traffic.group);
 
     this.sky = new DayNight(this.scene, this.renderer, this.quality.shadowMapSize);
+    this.weather = new Weather(this.scene, this.quality);
+    this.sights = new Landmarks(this.scene, this.physics, { shadows: this.quality.shadowMapSize > 0, quality: this.quality.name });
     // Soft image-based lighting so PBR materials (glass, metal, skin) pick up reflections.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -206,6 +240,8 @@ export class Game {
       detailDistance: this.quality.detailDistance,
       shadows: this.quality.shadowMapSize > 0,
       trees: true,
+      solidRoofs: new Set([this.places.places.chawl_gate?.building].filter((b): b is number => typeof b === 'number')),
+      railCorridor: (x, z, r) => this.railway.near(x, z, r),
     });
     this.scene.add(this.chunks.root);
     this.interior = new ChawlInterior(this.physics);
@@ -236,16 +272,42 @@ export class Game {
     const myBody = await AnimatedCharacter.fromLook(this.lib, myLook);
     this.player = new LocalPlayer(this.physics, myBody, start, save.yaw);
     this.player.onMessage = (t) => this.hud.toast(t);
+    this.player.climbPath = (x, y, z, yaw) => this.chunks.balconyClimb(x, y, z, yaw);
+    this.player.onGotUp = () => this.hud.toast('You pick yourself up. Nothing broken, just your pride.', 3500);
     this.scene.add(this.player.character.root);
     this.rig = new CameraRig(this.camera, this.physics);
     this.rig.yaw = save.yaw;
+    try {
+      this.rig.lookSpeed = Math.max(0.3, Math.min(2.5, Number(localStorage.getItem('ml.look') ?? 1) || 1));
+      this.rig.invertY = localStorage.getItem('ml.invertY') === '1';
+    } catch {
+      /* private mode */
+    }
     this.physics.step(1 / 60);
 
     const map = new MapRenderer(this.overview, this.manifest);
     this.hud = new Hud(this.ui, map, this.input.touch);
     this.life = new LifeHud(this.ui, this.input.touch);
+    this.life.onNote = (kind) => this.sound.cue(kind);
+    const gear = document.createElement('button');
+    gear.className = 'menu-btn';
+    gear.title = 'Menu (Esc)';
+    gear.textContent = '⚙';
+    gear.onclick = () => this.openMenu();
+    this.ui.appendChild(gear);
+    this.input.onLockLost = () => this.openMenu();
     this.dialogue = new DialogueUI(this.ui);
+    this.dialogue.onAnyLine = () => this.sound.cue('talk');
     this.phone = new Phone(this.ui, map, this.input.touch);
+    this.bigMap = new BigMap(this.ui, map, () => this.markers(), () => this.mapMarkers(), () => this.lastArea);
+    this.bigMap.onOpenChange = (open) => {
+      if (open) {
+        this.phone.setOpen(false);
+        this.input.releasePointer();
+      }
+      this.refreshInput();
+    };
+    this.hud.onMapClick = () => this.bigMap.setOpen(true);
     this.phone.markers = () => this.markers();
     this.phone.extraMarkers = () => this.mapMarkers();
     this.phone.onToast = (t) => this.hud.toast(t);
@@ -256,6 +318,11 @@ export class Game {
     };
     this.hud.onChat = (text) => {
       if (import.meta.env.DEV && text.startsWith('/tp ')) return this.devTeleport(text.slice(4));
+      // Dev: fall over (a shove from behind), to try the ragdoll.
+      if (import.meta.env.DEV && text.trim() === '/ragdoll') {
+        const f = new THREE.Vector3(Math.sin(this.player.yaw), 0, Math.cos(this.player.yaw));
+        return this.player.knockDown(f.multiplyScalar(5).setY(2.5));
+      }
       this.conn.send({ t: 'chat', text });
     };
     this.hud.onChatOpenChange = (open) => {
@@ -286,6 +353,7 @@ export class Game {
       partnerName: this.partnerName,
       gameMinutes: () => this.conn.gameMinutes(),
       nearAtm: () => this.places.atms.some((a) => Math.hypot(a.x - this.player.position.x, a.z - this.player.position.z) < 6),
+      partnerOnline: () => !!this.partner()?.online,
       delivery: { get online() { return delivery.online; }, toggle: () => delivery.toggle(), status: () => delivery.status() },
       shift: (on) => this.shift(on),
       shiftHint: () => this.shiftHint(),
@@ -301,8 +369,10 @@ export class Game {
         player: () => this.player.position,
         partnerPos: () => this.remotes.get(this.partnerId)?.position.clone() ?? null,
         gameMinutes: () => this.conn.gameMinutes(),
-        busy: () => this.traveling || Modal.isOpen || this.phone.open || this.state.save.sleeping,
+        busy: () => this.traveling || Modal.isOpen || this.phone.open || this.bigMap.open || this.state.save.sleeping,
         focusCamera: (t) => (this.focusTarget = t),
+        // A spot a story character may stand on: not inside (or hugging) a building, not in the traffic.
+        standable: (x, z) => !this.chunks.insideBuilding(x, z, 0.45) && !this.roads.onCarriageway(x, z, -1, 0.1),
         setInputEnabled: (on) => {
           this.dialogueLock = !on;
           this.refreshInput();
@@ -342,13 +412,16 @@ export class Game {
       place: (id) => this.places.pos(id, this.me.id), touch: this.input.touch,
       roads: () => this.roads, lockInput: (on) => { this.dialogueLock = on; this.refreshInput(); },
       playDialogue: (id) => this.story.playPartnerDialogue(id), objectiveTo: (fn) => (this.story.objectiveHook = fn),
-      shops: () => this.places.shops, travel: (to) => this.travel(to),
+      shops: () => this.places.shops, placesMap: () => this.places.places, travel: (to) => this.travel(to),
+      openClothes: (shop) => this.openClothes({ shop }), openSalon: () => this.openCreator(), stopVehicle: () => this.transport.stopVehicle(),
     });
+    this.systems.zappy.onJobs = (jobs) => this.delivery.setPartnerJobs(jobs);
     this.traffic.obstacles = () => {
       const out = [this.player.position];
       for (const r of this.remotes.values()) out.push(r.position);
       // Pedestrians crossing at junctions (traffic yields to them).
       if (this.crowd) for (const c of this.crowd.crossing()) out.push(c);
+      out.push(...this.systems.pets.outdoorPositions());
       return out;
     };
     const crowdOpts = this.quality.name === 'high' ? { max: 240, near: 20, variants: 10, drawRange: 120 } : this.quality.name === 'medium' ? { max: 150, near: 12, variants: 6, drawRange: 95 } : { max: 70, near: 6, variants: 4, drawRange: 70 };
@@ -390,10 +463,47 @@ export class Game {
   }
 
   private dialogueLock = false;
+  /** The connection dropped: controls stay off until we're signed back in. */
+  private netDown = false;
   private landmarks: { k: string; n?: string; x: number; z: number }[] = [];
 
   private refreshInput() {
-    this.input.enabled = !this.phone?.open && !this.hud?.chatOpen && !this.dialogueLock && !Modal.isOpen && !this.state.save.sleeping && !this.showcase && !this.emote;
+    this.input.enabled = !this.netDown && !this.phone?.open && !this.bigMap?.open && !this.hud?.chatOpen && !this.dialogueLock && !Modal.isOpen && !this.state.save.sleeping && !this.showcase && !this.emote && !this.credits;
+  }
+
+  /** Rolls the end credits once the Epilogue is done (flag story_done), when nothing else is on screen. */
+  private maybeCredits() {
+    const key = `ml.credits.${this.me.id}`;
+    let seen = false;
+    try {
+      seen = localStorage.getItem(key) === '1';
+    } catch {
+      /* private mode */
+    }
+    if (seen || this.credits || this.creditsDue || !this.state.save.flags.story_done) return;
+    this.creditsDue = true;
+    const tryRoll = () => {
+      if (this.dialogueLock || Modal.isOpen || this.showcase) return void setTimeout(tryRoll, 1500);
+      this.creditsDue = false;
+      if (this.phone?.open) this.phone.setOpen(false);
+      this.bigMap?.setOpen(false);
+      this.sound?.cue('quest');
+      this.credits = rollCredits(this.ui, {
+        me: this.me.displayName, partner: this.partnerName, finale: String(this.state.save.flags.finale ?? ''),
+        days: toGameTime(this.conn.gameMinutes()).day,
+        onDone: () => {
+          try {
+            localStorage.setItem(key, '1');
+          } catch {
+            /* private mode */
+          }
+          this.credits = null;
+          this.refreshInput();
+        },
+      });
+      this.refreshInput();
+    };
+    setTimeout(tryRoll, 2500);
   }
 
   private get gender() {
@@ -418,7 +528,8 @@ export class Game {
     this.showcase = { yaw: this.player.yaw };
     this.refreshInput();
     this.input.releasePointer();
-    const start = DEFAULT_LOOK[this.me.id];
+    // The creator starts from how you look now (a salon visit changes face, skin or hair, not the outfit).
+    const start = this.state.save.look ?? DEFAULT_LOOK[this.me.id];
     const root = openCreator(this.ui, this.me.displayName, this.gender, start, (l) => this.applyLook(l), async (l) => {
       const r = await this.state.act({ k: 'look', look: l });
       if (!r.ok) return false;
@@ -452,6 +563,7 @@ export class Game {
       case 'dance': return { action: 'dance' };
       case 'laugh': return { action: initiator ? 'talk' : 'laugh' };
       case 'askout': return { action: initiator ? 'talk' : 'cheer' };
+      case 'propose': return { action: initiator ? 'crouch' : 'cheer' };
       case 'hold': return { pose: initiator ? 'hold' : 'hold_l' };
       case 'namaste': case 'highfive': case 'hug': case 'kiss': return { pose: kind };
     }
@@ -473,6 +585,7 @@ export class Game {
         highfive: 'wants a high five', dance: 'wants to dance with you', laugh: 'has a joke for you', hug: 'wants to hug you',
         hold: 'wants to hold your hand', kiss: 'wants to kiss you', askout: 'is asking you out on a date 🌹',
       };
+      if (m.kind === 'propose') return showProposal(this.ui, this.partnerName, (yes) => this.conn.send({ t: 'emote', op: yes ? 'accept' : 'decline', kind: m.kind }));
       showAsk(this.ui, `${this.partnerName} ${what[m.kind] ?? 'wants to ' + def.label.toLowerCase()}`, (yes) => this.conn.send({ t: 'emote', op: yes ? 'accept' : 'decline', kind: m.kind }));
     } else if (m.op === 'decline') {
       this.hud.toast(`${this.partnerName}: "Not now."`);
@@ -508,12 +621,13 @@ export class Game {
     const s = this.state.save;
     if (s.look && this.player && JSON.stringify(s.look) !== this.lookKey && !this.showcase) this.applyLook(s.look);
     this.phone?.setBadge('messages', this.state.unread);
-    this.hud?.setMoney(s.money);
+    this.hud?.setMoney(s.money, s.bank ?? 0);
     if (this.life) {
       this.life.setNeeds(s.needs);
       this.life.setSleeping(s.sleeping, s.sleeping ? 'Energy ' + Math.round(s.needs.energy) + '%' : '');
     }
     this.refreshInput();
+    this.maybeCredits();
   }
 
   // ------------------------------------------------------------------ interactions
@@ -530,9 +644,9 @@ export class Game {
             const h = toGameTime(this.conn.gameMinutes()).hour;
             if (h < shop.hours[0] || h >= shop.hours[1]) return `${shop.name} (closed)`;
           }
-          return `${shop.name} · ${kindLabel(shop.kind)}`;
+          return `${WALK_IN.has(shop.kind) ? 'Enter ' : ''}${shop.name} · ${kindLabel(shop.kind)}`;
         },
-        act: () => (shop.kind === 'clothes' ? this.openClothes({ shop }) : openShop(this.ui, this.state, shop)),
+        act: () => (WALK_IN.has(shop.kind) ? this.systems.shopVisit.enter(shop) : openShop(this.ui, this.state, shop)),
       });
     }
     for (const atm of this.places.atms) {
@@ -557,7 +671,7 @@ export class Game {
     this.inter.addStatic({
       id: 'chawl_exit', pos: spots.entrance, radius: 2.2,
       label: () => 'Go down to the street',
-      act: () => gate && this.travel(gate.clone().add(new THREE.Vector3(1.5, 0, 1.5))),
+      act: () => gate && this.travel(this.streetBy('chawl_gate') ?? gate),
     });
     const terrace = this.places.pos('terrace', me);
     this.inter.addStatic({
@@ -612,10 +726,12 @@ export class Game {
     this.inter.set({
       id: 'partner_talk', pos: new THREE.Vector3(), radius: 3.5, priority: 3,
       track: () => this.remotes.get(this.partnerId)?.position ?? null,
-      label: () => this.story.partnerTalkLabel() ?? `Interact with ${this.partnerName}`,
+      label: () => this.story.partnerTalkLabel() ?? (this.story.argumentDue() ? `Talk it out with ${this.partnerName} ★` : `Interact with ${this.partnerName}`),
       act: () => {
         if (this.story.partnerTalkLabel()) return this.story.talkToPartner();
-        openInteractMenu(this.ui, this.social, (k) => this.interact(k), []).onClose = () => this.refreshInput();
+        // An argument to settle (a big decision made alone) sits at the top of the menu.
+        const extra = this.story.argumentDue() ? [{ label: 'Talk it out', act: () => this.story.talkItOut() }] : [];
+        openInteractMenu(this.ui, this.social, (k) => this.interact(k), extra).onClose = () => this.refreshInput();
         this.refreshInput();
       },
     });
@@ -815,9 +931,34 @@ export class Game {
       const from = this.players.get(m.from);
       if (from) this.hud.addChat(from, m.text);
     });
-    this.conn.onClose = (reason) => {
-      this.hud.toast(reason + ' Reload to reconnect.', 1e9);
-      this.input.enabled = false;
+    // A dropped connection (phone asleep, wifi blip, server restart) pauses the controls behind a
+    // banner and signs back in by itself. Signing in on another device needs a tap to take the game back.
+    const net = document.createElement('div');
+    net.className = 'netlost';
+    net.innerHTML = '<div class="box"><b></b><p></p><button type="button" class="primary">Play here</button></div>';
+    const netTitle = net.querySelector('b')!, netText = net.querySelector('p')!, netBtn = net.querySelector('button')!;
+    this.conn.onDrop = (why, message) => {
+      netTitle.textContent = why === 'kicked' ? 'Playing on another device' : 'Connection lost';
+      netText.textContent = why === 'kicked' ? `${message} Tap below to carry on here instead.` : 'Reconnecting…';
+      netBtn.style.display = why === 'kicked' ? '' : 'none';
+      netBtn.disabled = false;
+      this.ui.appendChild(net);
+      this.netDown = true;
+      this.input.releasePointer();
+      this.refreshInput();
+    };
+    netBtn.onclick = async () => {
+      netBtn.disabled = true;
+      netText.textContent = 'Reconnecting…';
+      if (!(await this.conn.rejoin())) netText.textContent = 'Still trying to reach the server…';
+    };
+    this.conn.onRejoin = () => {
+      // The server forgot who was riding for Zappy Eats across the restart.
+      if (this.delivery.online) this.state.act({ k: 'zappy_shift', on: true }, true);
+      net.remove();
+      this.netDown = false;
+      this.refreshInput();
+      this.hud.toast('Back online.', 2500);
     };
   }
 
@@ -857,6 +998,29 @@ export class Game {
     this.composer?.setSize(window.innerWidth, window.innerHeight);
   }
 
+  /**
+   * Dynamic resolution: 2 s in a row under 45 fps draws fewer pixels (down to 60% of the quality setting),
+   * 15 s in a row over 58 fps steps back up. Keeps the frame rate steady on weaker GPUs and phones.
+   */
+  private adaptResolution(dt: number) {
+    if (document.hidden || this.traveling) return;
+    const r = this.dynRes;
+    if (dt > 1 / 45) { r.slow += dt; r.fast = 0; } else { r.slow = 0; if (dt < 1 / 58) r.fast += dt; }
+    const base = Math.min(window.devicePixelRatio, this.quality.pixelRatio);
+    const pr = this.renderer.getPixelRatio();
+    let next = pr;
+    const floor = Math.max(0.75, base * 0.6);
+    // Still slow at the lowest resolution: draw less far (down to 60%). Smooth again: the distance comes back first.
+    if (r.slow > 2 && pr <= floor && this.chunks.view > 0.6) { this.chunks.view = Math.max(0.6, this.chunks.view - 0.1); r.slow = 0; return; }
+    if (r.fast > 15 && this.chunks.view < 1) { this.chunks.view = Math.min(1, this.chunks.view + 0.1); r.fast = 0; return; }
+    if (r.slow > 2) next = Math.max(floor, pr - 0.25);
+    else if (r.fast > 15) next = Math.min(base, pr + 0.25);
+    if (next === pr) return;
+    r.slow = r.fast = 0;
+    this.renderer.setPixelRatio(next);
+    this.composer?.setPixelRatio(next);
+  }
+
   /** Creator / try-on shot: the camera stands in front of the player and looks at them. */
   private updateShowcaseCamera(dt: number) {
     const p = this.player.position;
@@ -892,22 +1056,38 @@ export class Game {
     this.prof.frameBegin();
     this.renderer.info.reset();
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    this.adaptResolution(dt);
     let stepped = false;
     this.elapsed += dt;
     const input = this.input;
     input.poll();
     const s = this.state.save;
 
-    if (input.pressed('phone') && !this.dialogue.open) this.phone.toggle();
-    if (input.pressed('map') && !this.dialogue.open) this.phone.toggle('mindicator');
+    if (input.pressed('phone') && !this.dialogue.open) {
+      this.bigMap.setOpen(false);
+      this.phone.toggle();
+    }
+    if (input.pressed('map') && !this.dialogue.open) this.bigMap.toggle();
     if (input.pressed('escape')) {
-      if (Modal.isOpen) Modal.closeCurrent();
+      // (Some browsers send the key as well as dropping the mouse capture: don't close the menu that just opened.)
+      if (Modal.isOpen) performance.now() - this.menuAt > 250 && Modal.closeCurrent();
+      else if (this.bigMap.open) this.bigMap.setOpen(false);
       else if (this.phone.open) this.phone.setOpen(false);
+      else this.openMenu();
       this.refreshInput();
     }
     if (input.pressed('inventory') && !this.dialogue.open) openInventory(this.ui, this.state, this.systems.giveOption()).onClose = () => this.refreshInput();
     const usePressed = input.pressed('use') && !this.dialogue.open && !Modal.isOpen;
     const skipPressed = input.pressed('skip') && !this.dialogue.open && !Modal.isOpen;
+    if (input.pressed('bike') && !this.dialogue.open && !Modal.isOpen) {
+      // Your bicycle: anywhere outdoors, when you're free to go (not inside, jailed, mid-scene or holding hands).
+      // (Indoors B is the home's build mode: leave it alone there.)
+      const pos = this.player.position;
+      const indoors = this.interior.contains(pos) || this.systems.indoors(pos);
+      const free = !this.systems.crime.isJailed() && !this.traveling && !s.sleeping && !this.emote && !this.dialogueLock
+        && !this.showcase && !this.player.knockedDown && !this.systems.localPose();
+      if (!indoors && !this.transport.toggleBike(free) && this.transport.mode === 'walk') this.hud.toast('No cycling right now.', 2000);
+    }
     let transportUse = false;
     if (usePressed) {
       if (this.transport.mode === 'walk' || this.inter.current?.id.startsWith('pump_')) this.use();
@@ -920,7 +1100,7 @@ export class Game {
       this.hud.crosshair.classList.toggle('show', this.rig.mode === 'first');
     }
     if (Modal.isOpen && input.enabled) this.refreshInput();
-    if (!Modal.isOpen && !input.enabled && !this.phone.open && !this.hud.chatOpen && !this.dialogueLock && !s.sleeping) this.refreshInput();
+    if (!Modal.isOpen && !input.enabled && !this.netDown && !this.phone.open && !this.bigMap.open && !this.hud.chatOpen && !this.dialogueLock && !s.sleeping) this.refreshInput();
     const look = input.takeLook();
     this.rig.look(look.x, look.y);
     this.transport.noteLook(look.x, look.y);
@@ -928,7 +1108,10 @@ export class Game {
 
     // Activity animation (phone out, sleeping...) shown on our character and sent to the partner
     const gm0 = this.conn.gameMinutes();
-    this.trains.update(gm0, this.player.position, this.quality.name === 'low' ? 450 : 700);
+    const railView = (this.quality.name === 'low' ? 450 : 700) * this.chunks.view;
+    this.trains.update(gm0, this.player.position, railView);
+    this.railway.update(this.player.position, railView);
+    this.railway.addWaiting(this.trains.passengers, this.player.position, gm0);
     const carried = this.transport.update(dt, transportUse, skipPressed);
     if (this.emote && this.elapsed > this.emote.until) {
       this.emote = null;
@@ -978,6 +1161,17 @@ export class Game {
 
     // Inside or outside?
     const inside = this.interior.contains(this.player.position);
+    const rooms = this.systems.indoors(this.player.position);
+    // Every lit point light costs every pixel of every lit material, so off-map rooms light only when you are in them.
+    if (!this.roomLights) {
+      this.roomLights = [];
+      this.scene.traverse((o) => { if ((o as THREE.PointLight).isPointLight && o.getWorldPosition(new THREE.Vector3()).x > 50000) this.roomLights!.push(o as THREE.PointLight); });
+    }
+    for (const l of this.roomLights) l.visible = (inside || rooms) && l.getWorldPosition(this.tmpLight).distanceToSquared(this.player.position) < 150 * 150;
+    if ((inside || rooms) !== this.wasIndoors) {
+      this.wasIndoors = inside || rooms;
+      this.sound.cue('door');
+    }
     if (inside !== this.wasInside) {
       this.wasInside = inside;
       this.interior.setActive(inside);
@@ -986,8 +1180,10 @@ export class Game {
     if (inside) this.interior.update(dt);
     else this.outdoor.copy(this.player.position);
     this.prof.begin('world');
-    this.traffic.update(dt, this.outdoor, !inside);
-    this.crowd.update(dt, this.outdoor, this.conn.gameMinutes(), !inside);
+    this.traffic.update(dt, this.outdoor, !inside && !rooms);
+    this.crowd.passengers = this.trains.passengers;
+    this.crowd.update(dt, this.outdoor, this.conn.gameMinutes(), !inside && !rooms);
+    if (!inside && !rooms) this.collisions();
     this.prof.end('world');
 
     // World streaming
@@ -1001,9 +1197,30 @@ export class Game {
     // Time of day
     const gm = this.conn.gameMinutes();
     this.sky.update(toGameTime(gm).dayFraction, this.player.position);
+    // Weather: the same sky for both of you, from the game clock; the story's flood forces a storm.
+    {
+      // Act 5's storm: from the moment Flood City opens until an ending switches the flag off.
+      const sv = this.state.save;
+      const flood = sv.quests.a5_flood;
+      const w = weatherAt(gm, !!sv.flags.storm || (!!flood && !flood.done && !flood.skipped));
+      this.weather.groundY = this.player.position.y - 0.85;
+      this.weather.light = 1 - 0.65 * this.sky.night;
+      this.weather.update(dt, this.camera.position, (inside || rooms) ? { ...w, rain: 0 } : w);
+      this.rainNow = w.rain;
+      this.sky.weather(this.weather.skyDim, this.weather.fogBoost, 1 / this.chunks.view ** 2);
+      this.mats.setWet(this.weather.wetness);
+    }
     this.mats.setNight(this.sky.night);
+    this.sights.update(this.outdoor, dt, this.sky.night);
     setVehicleNight(this.sky.night);
-    this.scene.environmentIntensity = inside ? 0.6 : 0.2 + 0.75 * (1 - this.sky.night);
+    this.trains.setNight(this.sky.night);
+    this.railway.setNight(this.sky.night);
+    // Rooms off the map aren't reached by the sun: dim it and the sky fill so interiors aren't blown out.
+    if (rooms) {
+      this.sky.sun.intensity *= 0.1;
+      this.sky.hemi.intensity *= 0.45;
+    }
+    this.scene.environmentIntensity = inside || rooms ? 0.5 : (0.2 + 0.75 * (1 - this.sky.night)) * (1 - this.weather.skyDim);
     if (this.bloom) this.bloom.strength = 0.15 + 0.55 * this.sky.night;
 
     // Story, interactions, objective
@@ -1011,8 +1228,11 @@ export class Game {
     this.cityEvents.update(dt);
     this.systems.update(dt);
     this.inter.update(this.player.position);
-    const busy = this.dialogue.open || Modal.isOpen || this.phone.open || s.sleeping || this.traveling || (this.transport.mode !== 'walk' && !this.inter.current?.id.startsWith('pump_'));
-    this.life.setPrompt(busy ? null : this.inter.current ? this.inter.currentLabel : null, this.input.touch ? 'Tap' : 'E');
+    const busy = this.dialogue.open || Modal.isOpen || this.phone.open || this.bigMap.open || s.sleeping || this.traveling || (this.transport.mode !== 'walk' && !this.inter.current?.id.startsWith('pump_'));
+    const pp = this.player.position;
+    const climb = !busy && !this.inter.current && this.transport.mode === 'walk' && this.chunks.balconyClimb(pp.x, pp.y, pp.z, this.player.yaw);
+    if (climb) this.life.setPrompt('Climb', this.input.touch ? 'Jump' : 'Space');
+    else this.life.setPrompt(busy ? null : this.inter.current ? this.inter.currentLabel : null, this.input.touch ? 'Tap' : 'E');
     const ts = this.transport.status();
     const tw = this.transport.waypoint();
     const wp = ts ? { title: ts.title, text: ts.text, pos: tw, extra: ts.extra } : this.currentWaypoint();
@@ -1065,7 +1285,15 @@ export class Game {
       this.hud.drawMinimap(this.miniMarkers.me, this.miniMarkers.list, this.rig.yaw, this.lastArea);
     }
     this.phone.tick(gm);
+    this.bigMap.tick();
     this.prof.end('hud');
+
+    this.sound.update(dt, {
+      speed: this.player.speed, grounded: this.player.onGround, mode: this.transport.mode, vehicleSpeed: this.transport.speedNow,
+      indoors: inside || rooms, night: this.sky.night, crowd: this.crowd.population, traffic: this.traffic.count,
+      tense: this.systems.crime.myStars() > 0 || this.systems.missions.urgent,
+      rain: this.rainNow,
+    });
 
     this.prof.begin('render');
     if (this.composer) this.composer.render(dt);
@@ -1080,6 +1308,74 @@ export class Game {
     input.endFrame();
   }
 
+  /** The game menu: sound, graphics, controls, "I'm stuck", sign out. Does nothing while a conversation or scene is running. */
+  private openMenu() {
+    if (Modal.isOpen || this.dialogue.open || this.dialogueLock || this.showcase || this.netDown || this.hud.chatOpen) return;
+    if (this.phone.open) this.phone.setOpen(false);
+    this.menuAt = performance.now();
+    this.input.releasePointer();
+    openPauseMenu({
+      ui: this.ui, sound: this.sound, touch: this.input.touch, quality: this.quality.name, rig: this.rig,
+      stuckBlocked: () =>
+        this.systems.crime.isJailed() ? 'Not from inside the lock-up.'
+        : this.systems.crime.myStars() > 0 ? 'Not while the police are looking for you.'
+        : this.transport.mode !== 'walk' ? 'Get out of the vehicle first.'
+        : this.state.save.sleeping ? 'Wake up first.'
+        : null,
+      unstick: () => {
+        const flat = this.systems.homes.homePos();
+        const home = flat ? flat.clone().add(new THREE.Vector3(1.5, 0, 1.5)) : this.streetBy('chawl_gate');
+        if (home) void this.travel(home);
+      },
+      dev: import.meta.env.DEV ? (cmd) => this.hud.onChat?.(cmd) : undefined,
+      onClose: () => this.refreshInput(),
+    });
+    this.refreshInput();
+  }
+
+  /** The spot on the street in front of a place (straight out of its door when the map knows the door). */
+  private streetBy(id: string) {
+    const p = this.places.places[id];
+    if (!p) return null;
+    const s = streetSpot(p);
+    return new THREE.Vector3(s.x, 0, s.z);
+  }
+
+  /**
+   * People and vehicles meeting at speed. A traffic vehicle that hits you on foot knocks you down (a
+   * ragdoll, then you get up); the vehicle you drive knocks down people in its way.
+   */
+  private collisions() {
+    const mode = this.transport.mode;
+    if (mode === 'walk' && !this.player.knockedDown && !this.traveling) {
+      const p = this.player.position;
+      for (const f of this.traffic.footprints()) {
+        const speed = (f as { speed?: number }).speed ?? 0;
+        if (speed < 4.5) continue;
+        const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
+        const dx = p.x - f.x, dz = p.z - f.z;
+        if (Math.abs(dx * fx + dz * fz) > f.len / 2 + 0.25 || Math.abs(dx * fz - dz * fx) > f.wid / 2 + 0.25) continue;
+        // Thrown along the vehicle's path, a little to the side you were on, and up.
+        const side = dx * fz - dz * fx > 0 ? 1 : -1;
+        const s = Math.min(14, speed);
+        const push = new THREE.Vector3(fx * s * 0.75 + fz * side * 1.5, 2.2 + s * 0.16, fz * s * 0.75 - fx * side * 1.5);
+        this.player.knockDown(push);
+        this.sound.cue('warn');
+        this.hud.toast('Hit by a car! Look both ways (and use the zebra crossings).', 4000);
+        break;
+      }
+    } else if (mode === 'drive') {
+      const d = this.transport.drivingBox;
+      if (d && Math.abs(d.speed) > (d.bike ? 5.5 : 3)) {
+        const hit = this.crowd.hitBy(d.x, d.z, d.yaw, d.len, d.wid, d.speed);
+        if (hit) {
+          this.sound.cue('warn');
+          this.hud.toast(hit > 1 ? `You hit ${hit} people! Slow down.` : 'You hit someone! Slow down.', 3500);
+        }
+      }
+    }
+  }
+
   /** Dev only: "/tp Worli" (station or place name) or "/tp 120 -340" (x z). */
   devTeleport(arg: string) {
     const [a, b] = arg.trim().split(/\s+/);
@@ -1088,7 +1384,8 @@ export class Game {
       const q = arg.trim().toLowerCase();
       const place = this.places.pos(q, this.me.id);
       const s = this.manifest.stations.find((st) => st.n.toLowerCase().startsWith(q));
-      if (place) { x = place.x + 1.5; z = place.z + 1.5; }
+      const street = place && this.streetBy(q);
+      if (street) { x = street.x; z = street.z; }
       else if (s) { x = s.x + 15; z = s.z; }
       else return this.hud.toast(`No place called ${arg}`);
     }

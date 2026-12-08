@@ -32,5 +32,9 @@ export function normalizeSave(s: PlayerSave): PlayerSave {
   s.threads ??= {};
   s.dining ??= null;
   s.homes ??= [];
+  s.furnitureStorage ??= {};
+  s.orders ??= [];
+  s.pets ??= [];
+  s.strayFed ??= [];
   return s;
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NET_INTERP_DELAY_MS, type PlayerPublic, type PlayerSnap } from '@ml/shared';
 import { nameTag } from './Character.ts';
 import type { ActionName, AnimatedCharacter, PoseName } from '../characters/AnimatedCharacter.ts';
-import { buildVehicle, type VehicleKind, type VehicleModel } from '../world/vehicleModels.ts';
+import { SIT_HIP, buildVehicle, type VehicleKind, type VehicleModel } from '../world/vehicleModels.ts';
 
 interface Sample {
   t: number;
@@ -48,9 +48,10 @@ export class RemotePlayer {
       this.character.setAction(null);
       this.character.setPose(s.x.slice(5) as PoseName);
     } else if (s.x?.startsWith('v:')) {
-      this.character.setPose(null);
       this.character.setAction('sit');
       this.setVehicle(s.x);
+      const k = this.vehicle?.model.kind;
+      this.character.setPose(k === 'scooter' || k === 'bicycle' ? null : 'drive');
     } else {
       this.character.setPose(null);
       this.setVehicle(null);
@@ -96,8 +97,9 @@ export class RemotePlayer {
     this.character.root.position.copy(this.position);
     this.character.root.rotation.y = this.yaw;
     if (this.vehicle) {
-      // The snapshot position is the seat; put the vehicle under it
+      // The snapshot position is the rider's feet, SIT_HIP under the seat; put the vehicle under it
       const seat = this.seat.copy(this.vehicle.model.seats[this.vehicle.passenger ? 1 : 0]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
+      seat.y -= SIT_HIP;
       this.vehicle.group.position.copy(this.position).sub(seat);
       this.vehicle.group.rotation.y = this.yaw;
     }

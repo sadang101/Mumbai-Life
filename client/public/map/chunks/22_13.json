@@ -1,1 +1,1 @@
-{"cx":22,"cz":13,"roads":[],"rails":[],"platforms":[],"buildings":[],"green":[],"water":"all","waterLines":[],"trees":[],"pois":[],"stations":[]}
+{"cx":22,"cz":13,"roads":[{"k":"motorway","w":16,"n":"Atal Setu","b":1,"o":1,"p":[5836.2,3306.3,5556,3206.8]}],"junctions":[],"rails":[],"platforms":[],"buildings":[],"green":[],"water":"all","waterLines":[],"trees":[],"pois":[],"stations":[]}

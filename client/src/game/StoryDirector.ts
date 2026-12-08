@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  DIALOGUES, JOB_BY_ID, NPCS, SHOP_STOCK, SMALL_TALK, dialogueFor, evalCond, fillText, stageIndex, toGameTime,
+  BIG_DECISION_RANGE, DIALOGUES, JOB_BY_ID, NPCS, SHOP_STOCK, SMALL_TALK, argumentDialogue, dialogueFor, evalCond, fillText, stageIndex, toGameTime, trustOf,
   type CondContext, type DialogueDef, type NpcDef, type StepDef,
 } from '@ml/shared';
 import { AnimatedCharacter, type ActionName } from '../characters/AnimatedCharacter.ts';
@@ -9,7 +9,7 @@ import { nameTag } from '../player/Character.ts';
 import type { DialogueUI } from '../ui/Dialogue.ts';
 import { openChoice, openShop } from '../ui/Panels.ts';
 import type { Interactions } from './Interactions.ts';
-import type { PlacesData } from './PlacesData.ts';
+import { NPC_STAND_OFFSET, type PlacesData } from './PlacesData.ts';
 import type { PlayerState } from './PlayerState.ts';
 
 interface LiveNpc {
@@ -37,6 +37,8 @@ export interface StoryHost {
   toast: (text: string) => void;
   /** Height of the walkable surface at x/z (pavement, platform, terrace). */
   groundAt: (x: number, z: number, fromY?: number) => number;
+  /** Can a character stand at x/z (clear of buildings and of the carriageway)? */
+  standable?: (x: number, z: number) => boolean;
 }
 
 export class StoryDirector {
@@ -114,7 +116,25 @@ export class StoryDirector {
     try {
       const body = await AnimatedCharacter.create(this.lib, def.avatar);
       this.loading.delete(def.id);
-      const home = pos.clone().add(new THREE.Vector3(0.6, 0, 0.6));
+      const home = pos.clone().add(new THREE.Vector3(NPC_STAND_OFFSET.x, 0, NPC_STAND_OFFSET.z));
+      // The usual spot can be inside a wall or on the road (Inspector Kadam stood inside the police
+      // station, Mrs. Shah in the office wall). Then take the nearest clear spot around the place.
+      const ok = this.host.standable;
+      if (ok && pos.y < 3 && !ok(home.x, home.z)) {
+        search: for (const r of [0.9, 1.6, 2.4, 3.4]) {
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + 0.6;
+            const x = pos.x + Math.cos(a) * r, z = pos.z + Math.sin(a) * r;
+            if (ok(x, z)) { home.x = x; home.z = z; break search; }
+          }
+        }
+      }
+      // Two story characters at one place (Kadam making an arrest at Kaka's gate) step aside instead of
+      // standing inside each other.
+      for (let i = 0; i < 4 && [...this.live.values()].some((n) => Math.hypot(n.home.x - home.x, n.home.z - home.z) < 0.9); i++) {
+        home.x += 1.3;
+        home.z -= 0.5;
+      }
       home.y = this.host.groundAt(home.x, home.z, pos.y + 2.5);
       body.root.position.copy(home);
       const baseYaw = Math.random() * Math.PI * 2;
@@ -131,7 +151,7 @@ export class StoryDirector {
         pos: home,
         radius: 3.2,
         // Story business with this NPC beats doors and shops; small talk loses to them.
-        priority: () => (this.pendingTalk(def.id) ? 5 : def.id === 'kaka' && this.rentPayable() ? 4 : 0),
+        priority: () => (this.pendingTalk(def.id) ? 5 : (def.id === 'kaka' || def.id === 'sunil') && this.rentPayable() ? 4 : 0),
         label: () => (this.talking ? null : this.talkLabel(def)),
         act: () => this.talkTo(def),
       });
@@ -174,8 +194,9 @@ export class StoryDirector {
       const d = dialogueFor((pending.step as Extract<StepDef, { k: 'talk' }>).dialogue, this.host.me);
       if (d) return this.runDialogue(d, def.id);
     }
-    if (def.id === 'kaka' && this.rentPayable()) {
-      openChoice(this.host.ui, 'Ramu Kaka', `Rent: ₹6,000 for the month. Due on Day ${this.state.save.rentDueDay}.`, [
+    // Rent goes to whoever keeps the gate: Ramu Kaka, and after Act 3 his nephew Sunil.
+    if ((def.id === 'kaka' || def.id === 'sunil') && this.rentPayable()) {
+      openChoice(this.host.ui, def.name, `Rent: ₹6,000 for the month. Due on Day ${this.state.save.rentDueDay}.`, [
         { label: 'Pay ₹6,000', primary: true, act: () => this.state.act({ k: 'pay_rent' }) },
         { label: 'Not now', act: () => {} },
       ]);
@@ -222,6 +243,10 @@ export class StoryDirector {
       partnerName: this.host.partnerName,
       funds: () => this.state.save.money + this.state.save.bank,
       conds,
+      partnerHere: () => {
+        const p = this.host.partnerPos();
+        return !!p && p.distanceTo(this.host.player()) <= BIG_DECISION_RANGE;
+      },
       onLine: (line) => {
         if (!npc) return;
         if (line.s === npcId && line.anim) npc.body.setAction(line.anim as ActionName);
@@ -247,6 +272,7 @@ export class StoryDirector {
       stage: this.state.shared.stage,
       stageIndex,
       factions: this.state.save.rep?.factions ?? {},
+      couple: Math.min(trustOf(this.state.shared, 'sarang'), trustOf(this.state.shared, 'anna')),
     };
   }
 
@@ -271,6 +297,17 @@ export class StoryDirector {
     const s = this.partnerStep();
     if (!s) return;
     const d = dialogueFor((s.step as Extract<StepDef, { k: 'talk' | 'choose' | 'agree' }>).dialogue, this.host.me);
+    if (d) this.runDialogue(d, 'partner');
+  }
+
+  /** An argument is waiting to be talked out (a big decision was made alone; server/src/trust.ts). */
+  argumentDue() {
+    return !!this.state.save.flags.argument_due;
+  }
+
+  /** Either of you can start it; it is reported, and the server then clears it for both. */
+  talkItOut() {
+    const d = dialogueFor(argumentDialogue(this.host.me, this.state.save.flags.argument_due), this.host.me);
     if (d) this.runDialogue(d, 'partner');
   }
 

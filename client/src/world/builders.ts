@@ -3,7 +3,9 @@ import type { ChunkData } from './mapTypes.ts';
 import { FACADE_TILE_H, FACADE_TILE_W, ROAD_TEX_LENGTH, type Materials } from './materials.ts';
 import { AD_COLS, AD_ROWS, SHOP_COLS, SHOP_HEIGHT, SHOP_ROWS } from './props.ts';
 import { buildFootpaths, footpathMaterials } from './pavements.ts';
+import { buildJunction, decodeJunction, zebraMaterial } from './junctions.ts';
 import { PAVEMENT_HEIGHT, pavementWidth } from './RoadNetwork.ts';
+import { HIDDEN_BUILDINGS } from './landmarks/registry.ts';
 
 /** Accumulates triangles for one merged mesh. */
 class GeoBuilder {
@@ -277,12 +279,47 @@ export interface BuiltChunk {
   flatLand: boolean;
   /** Footprint lookup kept alive with the chunk so the crowd can keep off buildings. */
   buildings: BuildingIndex;
+  /** Balconies you can climb onto: [x, z, nx, nz, floor y] per balcony, x/z the wall point under its middle. */
+  balconies: number[];
   stats: { buildings: number; tris: number };
 }
 
 export interface BuildOptions {
   shadows: boolean;
   trees: boolean;
+  /** Buildings whose roof you can stand on (the chawl terrace): their parapet gets a collider. */
+  solidRoofs?: Set<number>;
+  /** True near the suburban lines' own tracks (Railway.ts): the map's rails and platforms there make way. */
+  railCorridor?: (x: number, z: number, r: number) => boolean;
+}
+
+/** A footprint reaching onto the tracks or platforms: a corner, an edge's middle or the centre within 9 m of a line. */
+function overRailway(p: number[], near: (x: number, z: number, r: number) => boolean) {
+  const n = p.length / 2;
+  let cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    cx += p[i * 2]; cz += p[i * 2 + 1];
+    if (near(p[i * 2], p[i * 2 + 1], 9) || near((p[i * 2] + p[j * 2]) / 2, (p[i * 2 + 1] + p[j * 2 + 1]) / 2, 9)) return true;
+  }
+  return near(cx / n, cz / n, 9);
+}
+
+/** The parts of a polyline whose segments keep clear of the corridor (`near` true for a segment's midpoint). */
+function clearRuns(p: number[], near: (x: number, z: number) => boolean) {
+  const runs: number[][] = [];
+  let cur: number[] = [];
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    if (near((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2)) {
+      if (cur.length >= 4) runs.push(cur);
+      cur = [];
+      continue;
+    }
+    if (!cur.length) cur.push(p[i], p[i + 1]);
+    cur.push(p[i + 2], p[i + 3]);
+  }
+  if (cur.length >= 4) runs.push(cur);
+  return runs;
 }
 
 export function buildChunk(data: ChunkData, size: number, cell: number, mats: Materials, opts: BuildOptions): BuiltChunk {
@@ -358,6 +395,9 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   }
   for (const r of data.rails) for (let i = 0; i < r.p.length - 2; i += 2) anyRoad.add(r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], 5);
   const blocked = (x: number, z: number, m: number) => bIndex.inside(x, z, m) || anyRoad.near(x, z, 0.6);
+  // Kerbside props (lamp posts, tree pits) stand 0.5 m off their own carriageway, so `blocked` (road
+  // surface + 0.6 m) rejected every one of them. Only a building or another road's surface rules a spot out.
+  const kerbBlocked = (x: number, z: number, m: number) => bIndex.inside(x, z, m) || anyRoad.near(x, z, 0.1);
   const detail = new THREE.Group();
   detail.name = 'detail';
   group.add(detail);
@@ -431,7 +471,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         const t = nextLamp - acc;
         const off = r.w / 2 + 0.5;
         const x = ax + dx * t + nx * off * side, z = az + dz * t + nz * off * side;
-        if (!blocked(x, z, 0.8)) {
+        if (!kerbBlocked(x, z, 0.5)) {
           // Arm (+x local) points back over the road
           quat.setFromAxisAngle(UP, Math.atan2(nz * side, -nx * side));
           lamps.push(tmp.compose(new THREE.Vector3(x, footFree(x, z) ? PAVEMENT_HEIGHT : 0, z), quat, one).clone());
@@ -446,12 +486,17 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         // Tree pits sit at the kerb, leaving the middle of the footpath for walking.
         const off = r.w / 2 + 0.55;
         const x = ax + dx * t + nx * off * s, z = az + dz * t + nz * off * s;
-        if (rr() < 0.55 && !blocked(x, z, 2.5)) treePts.push(x, z);
+        if (rr() < 0.55 && !kerbBlocked(x, z, 1.3)) treePts.push(x, z);
         nextTree += 11 + rr() * 16;
       }
       acc += len;
     }
   }
+  // Junctions: one patch where the cut-back roads meet, kerb corners with footpaths round them, zebras.
+  const jPatch = new GeoBuilder(), zebras = new GeoBuilder();
+  for (const raw of data.junctions ?? []) buildJunction(decodeJunction(raw), jPatch, { top: fpTop, kerb: fpKerb }, zebras, footFree);
+  addMesh(jPatch.build(), mats.roadPlain, 4);
+  addMesh(zebras.build(), zebraMaterial(), 5);
   addMesh(walks.build(), mats.props.sidewalk, 1);
   const fm = footpathMaterials(mats.props.sidewalk);
   addMesh(fpTop.build(), fm.top, 1);
@@ -466,11 +511,14 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
 
   // ---------------- railways (Indian broad gauge: 1.676 m)
   const ballast = new GeoBuilder(), rails = new GeoBuilder();
+  const corridor = opts.railCorridor;
   for (const r of data.rails) {
     if (r.tu) continue;
-    ribbon(ballast, r.p, 3.4, 0.03, 4);
-    ribbon(rails, r.p, 0.09, 0.17, 10, 0.84);
-    ribbon(rails, r.p, 0.09, 0.17, 10, -0.84);
+    for (const p of corridor ? clearRuns(r.p, (x, z) => corridor(x, z, 9.5)) : [r.p]) {
+      ribbon(ballast, p, 3.4, 0.03, 4);
+      ribbon(rails, p, 0.09, 0.17, 10, 0.84);
+      ribbon(rails, p, 0.09, 0.17, 10, -0.84);
+    }
   }
   addMesh(ballast.build(), mats.ballast, 1);
   addMesh(rails.build(), mats.rail, 4);
@@ -478,6 +526,16 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   // ---------------- platforms
   const plat = new GeoBuilder();
   for (const p of data.platforms) {
+    if (corridor) {
+      // A platform the trains would run through (or one standing where the line's own station is) goes.
+      let cx = 0, cz = 0, clash = false;
+      for (let i = 0; i < p.p.length; i += 2) {
+        cx += p.p[i]; cz += p.p[i + 1];
+        if (corridor(p.p[i], p.p[i + 1], 6)) clash = true;
+      }
+      const n = p.p.length / 2;
+      if (clash || corridor(cx / n, cz / n, 12)) continue;
+    }
     if (p.closed) {
       const ring = signedArea(p.p) > 0 ? p.p : reversed(p.p);
       flatPolygon(plat, ring, undefined, 0.9, 2.5);
@@ -495,10 +553,19 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
 
   // ---------------- buildings
   const walls = mats.facades.map(() => new GeoBuilder());
-  const roofs = new GeoBuilder(), shops = new GeoBuilder(), parapets = new GeoBuilder();
+  // Sunshade ledges (chajjas) over each floor's windows: only drawn on nearby chunks (the detail group).
+  const ledges = mats.facades.map(() => new GeoBuilder());
+  const doors = new GeoBuilder(), grilles = new GeoBuilder();
+  // Balconies' collision shell (slab and the three sides' outer faces), not drawn
+  const balconyShell = new GeoBuilder(), balconies: number[] = [];
+  const roofs = new GeoBuilder(), shops = new GeoBuilder(), parapets = new GeoBuilder(), parapetWalls = new GeoBuilder();
   const adBoards = new GeoBuilder(), adFrames = new GeoBuilder();
   const tanks: THREE.Matrix4[] = [];
   for (const bd of data.buildings) {
+    // A hand-built landmark stands here instead (landmarks/registry.ts).
+    if (HIDDEN_BUILDINGS.has(bd.id)) continue;
+    // Nothing stands on the suburban tracks or their platforms (a map station hall over the lines would swallow the trains).
+    if (corridor && overRailway(bd.p, corridor)) continue;
     const r = hash01(bd.id);
     const tall = bd.h > 40;
     const style = bd.t === 'commercial' || bd.t === 'office' || (tall && r < 0.5) ? 2 : bd.h < 14 && r < 0.55 ? 1 : 0;
@@ -510,6 +577,21 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     const rings = [outer, ...(bd.hl ?? []).map((h) => (signedArea(h) < 0 ? h : reversed(h)))];
     const canShop = y0 === 0 && bd.h > 6.5 && style !== 2;
     let u = Math.floor(r * 8) * (FACADE_TILE_W / 8);
+    // One entrance per plastered building with its ground floor at street level: on the longest wall that
+    // isn't a row of shops, preferring one that faces a road.
+    let doorAt = -1;
+    if (style !== 2 && y0 === 0 && bd.h > 3.2) {
+      let best = 0;
+      const n = outer.length / 2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        const len = Math.hypot(outer[j * 2] - outer[i * 2], outer[j * 2 + 1] - outer[i * 2 + 1]);
+        const road = roadIndex.facesRoad(outer[i * 2], outer[i * 2 + 1], outer[j * 2], outer[j * 2 + 1]);
+        if (len < 3.2 || (canShop && road && len > 3.5)) continue;
+        const score = len + (road ? 100 : 0);
+        if (score > best) { best = score; doorAt = i; }
+      }
+    }
     rings.forEach((ring, ri) => {
       const n = ring.length / 2;
       for (let i = 0; i < n; i++) {
@@ -526,8 +608,19 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
           if (flip) shopBays(shops, bx, bz, ax, az, len, (bd.id % 9973) * 31 + i);
           else shopBays(shops, ax, az, bx, bz, len, (bd.id % 9973) * 31 + i);
           wallQuad(wb, ax, az, bx, bz, SHOP_HEIGHT, bd.h, flip, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
+        } else if (ri === 0 && i === doorAt) {
+          entrance(wb, doors, ax, az, bx, bz, len, u, bd.h, flip, color, bd.id);
         } else {
           wallQuad(wb, ax, az, bx, bz, y0, bd.h, flip, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
+        }
+        // Chajjas over the windows of each floor (plastered buildings, outer walls)
+        if (style !== 2 && ri === 0 && len > 2.5) {
+          const lo = shop ? SHOP_HEIGHT : y0;
+          for (let y = Math.ceil((lo - 2.7) / FLOOR) * FLOOR + 2.7; y < bd.h - 0.5; y += FLOOR) {
+            // (the door's own canopy stands in for the ground-floor one)
+            if (y > lo + 1.5 && !(i === doorAt && y < FLOOR)) ledge(ledges[style], ax, az, bx, bz, flip, y, style === 1 ? 0.35 : 0.45, color);
+          }
+          bayExtras(ledges[style], grilles, balconyShell, balconies, ax, az, bx, bz, len, u, lo, bd.h, flip, style, color, bd.id * 131 + i);
         }
         u += len;
       }
@@ -542,6 +635,8 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         const ax = outer[i * 2], az = outer[i * 2 + 1], bx = outer[j * 2], bz = outer[j * 2 + 1];
         wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, false, 0, 4, 4);
         wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, true, 0, 4, 4);
+        // Without this you could walk straight off the terrace during the rooftop chapters.
+        if (opts.solidRoofs?.has(bd.id)) wallQuad(parapetWalls, ax, az, bx, bz, bd.h, bd.h + 1.6, false, 0, 4, 4);
       }
     }
     // Rooftop water tanks: the classic Mumbai skyline detail.
@@ -567,11 +662,19 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   for (let s = 0; s < walls.length; s++) {
     addMesh(walls[s].build(), mats.facades[s], 0, true);
     soup.add(walls[s]);
+    const lm = addMesh(ledges[s].build(), mats.facades[s], 0, true);
+    if (lm) detail.add(lm);
   }
+  soup.add(balconyShell);
+  const gm = addMesh(grilles.build(), mats.grille);
+  if (gm) detail.add(gm);
+  addMesh(doors.build(), mats.door, 0, true);
+  soup.add(doors);
   addMesh(shops.build(), mats.props.shop, 0, true);
   soup.add(shops);
   addMesh(roofs.build(), mats.roof, 0, true);
   soup.add(roofs);
+  soup.add(parapetWalls);
   addMesh(parapets.build(), mats.props.parapet, 0, true);
   const adMesh = addMesh(adBoards.build(), mats.props.ads, 0, true);
   const adFrameMesh = addMesh(adFrames.build(), mats.props.hoardingFrame, 0, true);
@@ -621,6 +724,8 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
 
   // ---------------- station name boards
   for (const s of data.stations) {
+    // Suburban stations have their own boards on the platforms now (Railway.ts).
+    if (s.k === 'rail' && corridor?.(s.x, s.z, 120)) continue;
     group.add(stationSign(s.n, s.k, s.x, s.z));
   }
 
@@ -629,8 +734,194 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     collider: soup.idx.length ? { vertices: new Float32Array(soup.pos), indices: new Uint32Array(soup.idx) } : null,
     flatLand,
     buildings: bIndex,
+    balconies,
     stats: { buildings: data.buildings.length, tris },
   };
+}
+
+/** Storey height of the facade texture (FACADE_TILE_H / 8 floors); floors start at y = 0. */
+const FLOOR = FACADE_TILE_H / 8;
+/** A spot on the facade texture that is plain wall (left edge of a bay, upper part of a floor). */
+const WALL_U = 0.006, WALL_V = 0.985;
+
+/** Outward normal of a wall a→b, the same convention as wallQuad. */
+function wallNormal(ax: number, az: number, bx: number, bz: number, flip: boolean) {
+  const len = Math.hypot(bx - ax, bz - az);
+  const s = flip ? -1 : 1;
+  return [(s * (bz - az)) / len, (-s * (bx - ax)) / len];
+}
+
+/** A quad (corners in order round its edge) facing along n, with the plain wall texture. */
+function slab(b: GeoBuilder, p: number[][], n: number[], color?: THREE.Color, uv?: number[][]) {
+  const [p0, p1, p2] = p;
+  const cx = (p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1]);
+  const cy = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]);
+  const cz = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+  const i = b.count;
+  p.forEach(([x, y, z], k) => b.vert(x, y, z, n[0], n[1], n[2], uv ? uv[k][0] : WALL_U, uv ? uv[k][1] : WALL_V, color));
+  // Counter-clockwise seen from the side n points to (three's front face)
+  if (cx * n[0] + cy * n[1] + cz * n[2] >= 0) { b.tri(i, i + 1, i + 2); b.tri(i, i + 2, i + 3); }
+  else { b.tri(i, i + 2, i + 1); b.tri(i, i + 3, i + 2); }
+}
+
+/** A thin concrete ledge sticking out `depth` m from the wall a→b at height y (top face, front, underside). */
+function ledge(b: GeoBuilder, ax: number, az: number, bx: number, bz: number, flip: boolean, y: number, depth: number, color: THREE.Color) {
+  const [nx, nz] = wallNormal(ax, az, bx, bz, flip);
+  const ox = nx * depth, oz = nz * depth, t = 0.09;
+  slab(b, [[ax, y, az], [bx, y, bz], [bx + ox, y, bz + oz], [ax + ox, y, az + oz]], [0, 1, 0], color);
+  slab(b, [[ax + ox, y - t, az + oz], [bx + ox, y - t, bz + oz], [bx + ox, y, bz + oz], [ax + ox, y, az + oz]], [nx, 0, nz], color);
+  slab(b, [[ax, y - t, az], [ax + ox, y - t, az + oz], [bx + ox, y - t, bz + oz], [bx, y - t, bz]], [0, -1, 0], color);
+}
+
+/** Balcony half-width along the wall and depth out from it. */
+const BALCONY_W = 1.3, BALCONY_D = 1.1;
+
+/**
+ * Where a player with feet at (x, y, z) facing `yaw` climbs to from `spots` (BuiltChunk.balconies):
+ * facing the wall under a balcony 1.5-3.7 m up, onto it; standing on a balcony facing out, over its
+ * front rail. Returns the path for the feet, [over the rail, end], or null.
+ */
+export function balconyClimb(spots: number[], x: number, y: number, z: number, yaw: number): THREE.Vector3[] | null {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  let best: THREE.Vector3[] | null = null, bestY = Infinity;
+  for (let i = 0; i < spots.length; i += 5) {
+    const px = spots[i], pz = spots[i + 1], nx = spots[i + 2], nz = spots[i + 3], fy = spots[i + 4];
+    const rx = x - px, rz = z - pz;
+    // Along the wall (either way: the balcony is symmetric) and out from it
+    const s = -rx * nz + rz * nx, o = rx * nx + rz * nz;
+    if (Math.abs(s) > BALCONY_W - 0.15 || o < -0.1 || o > BALCONY_D + 0.9) continue;
+    const sc = Math.max(-BALCONY_W + 0.45, Math.min(BALCONY_W - 0.45, s));
+    const at = (oo: number, yy: number) => new THREE.Vector3(px - nz * sc + nx * oo, yy, pz + nx * sc + nz * oo);
+    const out = fx * nx + fz * nz, dy = fy - y;
+    if (out < -0.3 && dy > 1.5 && dy < 3.7 && fy < bestY) {
+      bestY = fy;
+      best = [at(BALCONY_D + 0.4, fy + 1.15), at(BALCONY_D / 2, fy + 0.02)];
+    } else if (out > 0.5 && Math.abs(dy) < 0.3 && o < BALCONY_D) {
+      // Over the rail and clear of the balcony below, then down
+      return [at(o, fy + 1.15), at(BALCONY_D + 0.55, fy + 1.15)];
+    }
+  }
+  return best;
+}
+
+const GRILLE_COLORS = [0x2f4a3a, 0xd6d6ce, 0x6b3b2a, 0x55585c, 0x2f4660].map((c) => new THREE.Color(c));
+
+/**
+ * Balconies (whole columns of bays, plain blocks only; a parapet or a railing) and box grilles (single windows) on the wall a→b
+ * above `lo`, lined up with the facade texture's windows: 3 m bays from u at a, a window centred in each.
+ */
+function bayExtras(lb: GeoBuilder, gb: GeoBuilder, shell: GeoBuilder, spots: number[], ax: number, az: number, bx: number, bz: number, len: number, u: number, lo: number, h: number, flip: boolean, style: number, color: THREE.Color, seed: number) {
+  const [nx, nz] = wallNormal(ax, az, bx, bz, flip);
+  const dx = (bx - ax) / len, dz = (bz - az) / len;
+  // A point s m along the wall, o m out from it; N is a direction in the same frame
+  const at = (s: number, y: number, o: number) => [ax + dx * s + nx * o, y, az + dz * s + nz * o];
+  const N = (ds: number, dn: number) => [dx * ds + nx * dn, 0, dz * ds + nz * dn];
+  const rr = rng(seed);
+  const gc = GRILLE_COLORS[Math.floor(rr() * GRILLE_COLORS.length)];
+  const hw = (style === 1 ? 0.6 : 0.96) + 0.08, top = style === 1 ? 2.44 : 2.6;
+  const first = Math.max(FLOOR, Math.ceil((lo - 0.7) / FLOOR) * FLOOR);
+  const UP = [0, 1, 0], DOWN = [0, -1, 0], SOLID = [[0.02, 0.5], [0.02, 0.5], [0.02, 0.5], [0.02, 0.5]];
+  // A grille panel from (s0,o0) to (s1,o1) between heights y0 and y1, bars running up
+  const bars = (s0: number, o0: number, s1: number, o1: number, y0: number, y1: number, n: number[]) => {
+    const w = Math.hypot(s1 - s0, o1 - o0) / 0.5, t = (y1 - y0) / 0.5;
+    slab(gb, [at(s0, y0, o0), at(s1, y0, o1), at(s1, y1, o1), at(s0, y1, o0)], n, gc, [[0, 0], [w, 0], [w, t], [0, t]]);
+  };
+  // A wall face from (s0,o0) to (s1,o1), plain plaster
+  const face = (s0: number, o0: number, s1: number, o1: number, y0: number, y1: number, n: number[]) =>
+    slab(lb, [at(s0, y0, o0), at(s1, y0, o1), at(s1, y1, o1), at(s0, y1, o0)], n, color);
+  const cap = (b: GeoBuilder, s0: number, o0: number, s1: number, o1: number, y: number, n: number[], c: THREE.Color, uv?: number[][]) =>
+    slab(b, [at(s0, y, o0), at(s1, y, o0), at(s1, y, o1), at(s0, y, o1)], n, c, uv);
+  for (let c = Math.ceil((u - 1.5) / 3) * 3 + 1.5 - u; c < len; c += 3) {
+    const balcony = style === 0 && rr() < 0.12 && c >= 1.3 && c + 1.3 <= len;
+    // Half the balcony columns have a steel railing instead of a solid parapet
+    const rail = balcony && rr() < 0.5;
+    if (!balcony && (c < hw || c + hw > len)) continue;
+    for (let base = first; base + top + 0.2 < h; base += FLOOR) {
+      if (balcony) {
+        // Floor slab 1.1 m deep, then a 1 m parapet 0.1 m thick round its three open sides
+        const W = BALCONY_W, D = BALCONY_D, t = 0.1, y0 = base + 0.03, y1 = base + 1.1;
+        const [px, , pz] = at(c - W, 0, 0), [qx, , qz] = at(c + W, 0, 0);
+        ledge(lb, px, pz, qx, qz, flip, base + 0.12, D, color);
+        ledge(shell, px, pz, qx, qz, flip, base + 0.12, D, color);
+        const [mx, , mz] = at(c, 0, 0);
+        spots.push(mx, mz, nx, nz, base + 0.12);
+        // (a solid parapet's top, so the railings stop you just the same)
+        for (const [s0, o0, s1, o1] of [[c - W, D, c + W, D], [c - W, 0, c - W, D], [c + W, 0, c + W, D]]) {
+          slab(shell, [at(s0, base + 0.12, o0), at(s1, base + 0.12, o1), at(s1, base + 1.12, o1), at(s0, base + 1.12, o0)], N(o1 === o0 ? 0 : s0 < c ? -1 : 1, o1 === o0 ? 1 : 0));
+        }
+        if (rail) {
+          // Bars 1 m tall round the three open sides, under a 5 cm handrail
+          const r0 = base + 0.12, r1 = r0 + 1, hr = 0.05;
+          bars(c - W, D, c + W, D, r0, r1, N(0, 1));
+          bars(c - W, 0, c - W, D, r0, r1, N(-1, 0));
+          bars(c + W, 0, c + W, D, r0, r1, N(1, 0));
+          cap(gb, c - W, D - hr, c + W, D, r1, UP, gc, SOLID);
+          cap(gb, c - W, 0, c - W + hr, D - hr, r1, UP, gc, SOLID);
+          cap(gb, c + W - hr, 0, c + W, D - hr, r1, UP, gc, SOLID);
+          continue;
+        }
+        face(c - W, D, c + W, D, y0, y1, N(0, 1));
+        face(c - W + t, D - t, c + W - t, D - t, y0, y1, N(0, -1));
+        face(c - W, 0, c - W, D, y0, y1, N(-1, 0));
+        face(c - W + t, 0, c - W + t, D - t, y0, y1, N(1, 0));
+        face(c + W, 0, c + W, D, y0, y1, N(1, 0));
+        face(c + W - t, 0, c + W - t, D - t, y0, y1, N(-1, 0));
+        cap(lb, c - W, D - t, c + W, D, y1, UP, color);
+        cap(lb, c - W, 0, c - W + t, D - t, y1, UP, color);
+        cap(lb, c + W - t, 0, c + W, D - t, y1, UP, color);
+      } else if (rr() < 0.3) {
+        // Box grille 0.25 m deep round the window, solid top and bottom
+        const G = 0.25, y0 = base + 0.72, y1 = base + top;
+        bars(c - hw, G, c + hw, G, y0, y1, N(0, 1));
+        bars(c - hw, 0, c - hw, G, y0, y1, N(-1, 0));
+        bars(c + hw, 0, c + hw, G, y0, y1, N(1, 0));
+        cap(gb, c - hw, 0, c + hw, G, y1, UP, gc, SOLID);
+        cap(gb, c - hw, 0, c + hw, G, y0, DOWN, gc, SOLID);
+      }
+    }
+  }
+}
+
+const DOOR_COLORS = [0x3d2a1e, 0x1f4a4f, 0x5a2324, 0x50555a, 0x2d3b2a].map((c) => new THREE.Color(c));
+
+/**
+ * The wall a→b with a door cut into it: the wall around the opening, the opening's sides and top set
+ * back 0.3 m, a two-leaf door at the back, and a concrete canopy over it. Centred on a window bay,
+ * so the facade's windows line up around it.
+ */
+function entrance(wb: GeoBuilder, doors: GeoBuilder, ax: number, az: number, bx: number, bz: number, len: number, u: number, h: number, flip: boolean, color: THREE.Color, id: number) {
+  // (as wide as a ground-floor window plus its frame, so none of the painted window shows beside it)
+  const bay = FACADE_TILE_W / 8, hw = 0.98, top = 2.62, back = 0.3;
+  // Middle of the bay nearest the wall's middle (u counts metres along the facade texture)
+  let sc = Math.round((u + len / 2 - bay / 2) / bay) * bay + bay / 2 - u;
+  sc = Math.max(hw + 0.3, Math.min(len - hw - 0.3, sc));
+  const tx = (bx - ax) / len, tz = (bz - az) / len;
+  const at = (s: number) => [ax + tx * s, az + tz * s];
+  const [l0x, l0z] = at(sc - hw), [l1x, l1z] = at(sc + hw);
+  const U = (s: number) => (u + s) / FACADE_TILE_W;
+  wallQuad(wb, ax, az, l0x, l0z, 0, h, flip, U(0), FACADE_TILE_W, FACADE_TILE_H, color);
+  wallQuad(wb, l1x, l1z, bx, bz, 0, h, flip, U(sc + hw), FACADE_TILE_W, FACADE_TILE_H, color);
+  wallQuad(wb, l0x, l0z, l1x, l1z, top, h, flip, U(sc - hw), FACADE_TILE_W, FACADE_TILE_H, color);
+  const [nx, nz] = wallNormal(ax, az, bx, bz, flip);
+  const bx0 = -nx * back, bz0 = -nz * back;
+  const shade = color.clone().multiplyScalar(0.8);
+  // Sides of the opening (facing into it) and its top (facing down), then the door at the back
+  slab(wb, [[l0x, 0, l0z], [l0x + bx0, 0, l0z + bz0], [l0x + bx0, top, l0z + bz0], [l0x, top, l0z]], [tx, 0, tz], shade);
+  slab(wb, [[l1x + bx0, 0, l1z + bz0], [l1x, 0, l1z], [l1x, top, l1z], [l1x + bx0, top, l1z + bz0]], [-tx, 0, -tz], shade);
+  slab(wb, [[l0x, top, l0z], [l0x + bx0, top, l0z + bz0], [l1x + bx0, top, l1z + bz0], [l1x, top, l1z]], [0, -1, 0], shade);
+  const dc = DOOR_COLORS[id % DOOR_COLORS.length];
+  const door = (s0: number, s1: number, y0: number, y1: number, off: number, c: THREE.Color) => {
+    const [x0, z0] = at(s0), [x1, z1] = at(s1);
+    const ox = bx0 + nx * off, oz = bz0 + nz * off;
+    slab(doors, [[x0 + ox, y0, z0 + oz], [x1 + ox, y0, z1 + oz], [x1 + ox, y1, z1 + oz], [x0 + ox, y1, z0 + oz]], [nx, 0, nz], c);
+  };
+  door(sc - hw, sc + hw, 0, top, 0, dc);
+  door(sc - 0.025, sc + 0.025, 0.05, top - 0.05, 0.01, dc.clone().multiplyScalar(0.45));
+  door(sc - hw + 0.12, sc - 0.12, 1.5, 2.3, 0.01, dc.clone().multiplyScalar(1.5));
+  door(sc + 0.12, sc + hw - 0.12, 1.5, 2.3, 0.01, dc.clone().multiplyScalar(1.5));
+  // Canopy over the door
+  const [c0x, c0z] = at(Math.max(0, sc - hw - 0.4)), [c1x, c1z] = at(Math.min(len, sc + hw + 0.4));
+  ledge(wb, c0x, c0z, c1x, c1z, flip, top + 0.3, 0.9, color);
 }
 
 const TANK_GEO = new THREE.CylinderGeometry(0.75, 0.75, 1.4, 10);

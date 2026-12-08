@@ -17,6 +17,8 @@ export interface DialogueContext {
   conds?: CondContext;
   /** Called when a line starts, so the game can animate and frame the speaker. */
   onLine?: (line: Line) => void;
+  /** Is your partner beside you right now? Decisions for two (`big` choices) say so when they are not. */
+  partnerHere?: () => boolean;
 }
 
 /**
@@ -24,6 +26,8 @@ export interface DialogueContext {
  * Phone calls use the same flow with a call-screen header.
  */
 export class DialogueUI {
+  /** Every line shown, whoever asked for the conversation (the game plays a small sound). */
+  onAnyLine?: () => void;
   private root: HTMLElement;
   private nameEl: HTMLElement;
   private textEl: HTMLElement;
@@ -56,7 +60,7 @@ export class DialogueUI {
         this.advance?.();
       }
       const n = Number(e.key);
-      if (n >= 1 && n <= 4) (this.choicesEl.children[n - 1] as HTMLButtonElement | undefined)?.click();
+      if (n >= 1 && n <= 9) (this.choicesEl.children[n - 1] as HTMLButtonElement | undefined)?.click();
     }, true);
   }
 
@@ -93,6 +97,7 @@ export class DialogueUI {
         if (i >= lines.length) return finish();
         const line = lines[i];
         ctx.onLine?.(line);
+        this.onAnyLine?.();
         const name = this.speakerName(line.s, ctx);
         this.nameEl.textContent = name;
         this.nameEl.className = `name ${line.s === 'me' ? 'me' : line.s === 'narrator' ? 'narrator' : ''}`;
@@ -113,6 +118,13 @@ export class DialogueUI {
             const afford = cost <= ctx.funds() + result.money;
             b.innerHTML = `<span>${k + 1}</span>`;
             b.append(document.createTextNode(fillText(c.t, ctx.meName, ctx.partnerName)));
+            if (c.big) {
+              // RELATIONSHIP.md "Trust": deciding this alone costs trust, so say it before the click.
+              const tag = document.createElement('small');
+              tag.className = 'for-two';
+              tag.textContent = ctx.partnerHere?.() ? 'A decision for two' : `A decision for two · ${ctx.partnerName} isn’t here`;
+              b.append(tag);
+            }
             b.disabled = !afford;
             if (!afford) b.title = 'Not enough money';
             b.onclick = (e) => {

@@ -1,4 +1,5 @@
 import { ITEMS, SHOP_STOCK, type ItemDef } from './items.ts';
+import { MALL_BY_SHOP, mallMenu } from './mall.ts';
 
 /**
  * Restaurant menus (PHASE5.md 5A): cuisine × price tier. Menus and prices are the same table on the
@@ -128,6 +129,12 @@ export interface MenuEntry { item: string; price: number }
 
 /** What a shop sells and for how much. The server charges these prices; the client shows them. */
 export function shopMenu(shop: { id: string; kind: string; name: string; cu?: string }, hood?: string): MenuEntry[] {
+  // Mall counters: goods from the mall tables; the food court sells its cuisine's menu at mid prices.
+  if (shop.kind === 'mall') return mallMenu(shop.id);
+  if (shop.kind === 'mall_food') {
+    const cu = MALL_BY_SHOP[shop.id]?.cuisine as Cuisine | undefined;
+    return cu ? MENU_DEFS[cu].map((it) => ({ item: it.id, price: Math.round(it.price / 5) * 5 })) : [];
+  }
   if (MENU_KINDS.has(shop.kind)) {
     const k = TIER_PRICE[tierOf(hood)];
     return MENU_DEFS[cuisineOf(shop)].map((it) => ({ item: it.id, price: Math.max(10, Math.round((it.price * k) / 5) * 5) }));

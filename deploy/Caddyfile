@@ -1,0 +1,7 @@
+# Caddy in front of the game: automatic HTTPS (Let's Encrypt) and WebSockets with no extra setup.
+# Replace the domain, point its DNS A record at the server, then: caddy run --config deploy/Caddyfile
+# The game must run with TRUST_PROXY=1 so login throttling sees real client addresses.
+mumbai.example.com {
+	encode zstd gzip
+	reverse_proxy localhost:2567
+}

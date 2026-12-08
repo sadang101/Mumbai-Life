@@ -2,6 +2,26 @@ node_modules/
 dist/
 server/data/
 server/config/accounts.json
+server/config/dev-seed.json
 tools/osm/raw/
 *.log
 tools/models/raw/
+
+# Claude Code Game Studios: local settings, session state and reports (from the template's .gitignore)
+.claude/settings.local.json
+CLAUDE.local.md
+project.local.yaml
+production/session-logs/
+production/session-state/
+.scratch/
+.claude/agent-memory/
+.claude/worktrees/
+docs/consistency-failures.md
+/reports/
+/test-results/
+.env
+.env.local
+.env.*.local
+*.pem
+credentials.json
+secrets.json

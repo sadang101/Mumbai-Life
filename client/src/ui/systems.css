@@ -103,7 +103,7 @@
 .cutscene.on .bars { transform: none; }
 .cutscene .caption { position: relative; margin-bottom: 13vh; padding: 8px 16px; border-radius: 10px; background: rgba(0,0,0,0.55); color: #fff; font-weight: 700; font-size: 15px; opacity: 0; transition: opacity 0.4s; }
 .cutscene.on .caption { opacity: 1; }
-.jail-hud { position: absolute; left: 12px; top: 64px; z-index: 15; padding: 8px 12px; border-radius: 12px; background: rgba(10,14,20,0.72); border: 1px solid rgba(255,255,255,0.1); color: #e8edf2; font-size: 12px; max-width: 230px; pointer-events: none; }
+.jail-hud { position: absolute; left: 12px; top: 158px; z-index: 15; padding: 8px 12px; border-radius: 12px; background: rgba(10,14,20,0.72); border: 1px solid rgba(255,255,255,0.1); color: #e8edf2; font-size: 12px; max-width: 230px; pointer-events: none; }
 .jail-hud b { display: block; font-size: 13px; color: #ffc233; }
 .jail-hud small { display: block; color: #9aa7b5; margin-top: 2px; }
 .legal-card { background: linear-gradient(135deg, #3a2a12, #1b140a); border-color: rgba(255,194,51,0.25); }
@@ -114,3 +114,201 @@
 .rep-row em { font-style: normal; font-weight: 800; }
 .rep-row em.up { color: #2ecc71; }
 .rep-row em.down { color: #ff6b6b; }
+
+/* ---------------------------------------------------------------- build mode (PHASE5 5C) */
+.build-ui { position: absolute; inset: 0; z-index: 45; pointer-events: auto; cursor: crosshair; }
+.build-panel { position: absolute; left: 10px; top: 10px; bottom: 10px; width: 250px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(10,14,20,0.86); border: 1px solid rgba(255,255,255,0.12); color: #e8edf2; cursor: default; }
+.build-panel header { display: flex; justify-content: space-between; align-items: center; }
+.build-panel header .x { padding: 5px 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.08); color: inherit; font-weight: 700; }
+.build-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.build-cats button { padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: none; color: #9aa7b5; font-size: 11px; }
+.build-cats button.on { color: #fff; border-color: #ffb703; }
+.build-list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.build-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: inherit; text-align: left; font-size: 12.5px; }
+.build-item.on { border-color: #35c46a; background: rgba(53,196,106,0.14); }
+.build-item em { font-style: normal; color: #9aa7b5; }
+.build-tools { display: flex; gap: 4px; }
+.build-tools button { flex: 1; padding: 8px 2px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: inherit; font-size: 12px; font-weight: 700; }
+.build-hint { margin: 0; min-height: 34px; color: #ffd37a; font-size: 11.5px; line-height: 1.35; }
+/* The build panel takes the left edge: hide the HUD chips, tracker and needs while it is open. */
+.building .hud-top-left, .building .tracker, .building .needs { display: none; }
+
+/* Pets (PETS.md) */
+.petbars { margin: 6px 0 10px; }
+.petbar { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 13px; }
+.petbar span { width: 110px; }
+.petbar i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.petbar b { display: block; height: 100%; border-radius: 4px; transition: width .3s; }
+
+/* Touch targets (audit B): on touch devices every tap target in phone apps and panels is at least 40 px (44 for close). */
+body.is-touch .phone button, body.is-touch .modal button, body.is-touch .build-panel button, body.is-touch .creator button,
+body.is-touch .phone select, body.is-touch .modal select, body.is-touch .phone input:not([type=checkbox]), body.is-touch .modal input:not([type=checkbox]) { min-height: 40px; min-width: 40px; }
+body.is-touch .modal .x { min-width: 44px; min-height: 44px; }
+body.is-touch .modal input[type=checkbox] { width: 24px; height: 24px; min-height: 0; min-width: 0; }
+body.is-touch .modal label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+body.is-touch .wanted { width: max-content; max-width: 92vw; white-space: nowrap; }
+
+/* Police raid notice (PoliceOps) */
+.raid-notice { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); z-index: 40; padding: 12px 22px; border-radius: 14px; text-align: center;
+  background: rgba(120, 10, 10, 0.88); border: 2px solid #ff5a4f; color: #fff; display: flex; flex-direction: column; gap: 4px; max-width: 90vw; }
+.raid-notice b { font-size: 20px; letter-spacing: 0.06em; }
+.raid-notice span { font-size: 14px; }
+.raid-notice i { font-style: normal; font-size: 13px; color: #ffd6d2; }
+
+/* While a scene plays, the game's own controls and read-outs leave the picture (see cutscene() in crimeUi.ts). */
+.in-scene .hud-top-left, .in-scene .needs, .in-scene .minimap, .in-scene .minimap-meta, .in-scene .hint, .in-scene .prompt,
+.in-scene .tracker, .in-scene .bag-btn, .in-scene .phone-btn, .in-scene .menu-btn, .in-scene .touch,
+.in-scene .wanted, .in-scene .crosshair {
+  opacity: 0 !important; pointer-events: none !important; transition: opacity 0.35s;
+}
+/* The menu's rows stay one per line on touch (the general touch rule makes modal labels inline). */
+body.is-touch .modal .menu-line { display: flex; }
+/* The character creator and the clothes mirror have their own turn buttons in the bottom corner: the game's buttons step aside. */
+#ui:has(.creator) .menu-btn, #ui:has(.creator) .bag-btn, #ui:has(.creator) .phone-btn { display: none; }
+
+/* The clock on a timed step (Missions.updateClock): under the chapter tracker, red in the last half minute. */
+.countdown {
+  position: fixed; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 50%; transform: translateX(-50%); z-index: 20;
+  padding: 5px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(8px);
+  font: 800 20px ui-monospace, Consolas, monospace; letter-spacing: 0.04em; color: var(--accent); pointer-events: none;
+}
+.countdown.low { color: var(--bad); border-color: var(--bad); animation: countdown-pulse 1s infinite; }
+@keyframes countdown-pulse { 50% { transform: translateX(-50%) scale(1.08); } }
+.in-scene .countdown { opacity: 0; }
+@media (max-height: 520px), (max-width: 700px) { .countdown { top: calc(max(8px, env(safe-area-inset-top)) + 46px); font-size: 15px; padding: 3px 10px; } }
+
+/* ------------------------------------------------------------- the phone (a handset, GTA-style)
+   Fixed design size 360 x 760, scaled by --ps (Phone.ts) so it is always a phone, whatever the window. */
+.phone {
+  position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: 0; top: auto; left: auto;
+  width: 360px; height: 760px; padding: 0; border-radius: 0; background: none; box-shadow: none; display: block; z-index: 40;
+  transform-origin: 100% 100%;
+  transform: translateY(105%) scale(var(--ps, 1)) rotate(4deg);
+  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.08);
+}
+.phone.open { transform: translateY(-14px) scale(var(--ps, 1)) rotate(0deg); }
+.phone .handset {
+  position: absolute; inset: 0; border-radius: 52px; padding: 12px;
+  background: linear-gradient(145deg, #2a2f36, #0b0d10 40%, #1b1f25);
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.65), inset 0 0 0 2px #3a414a, inset 0 0 0 5px #0a0c0f;
+}
+.phone .side { position: absolute; width: 4px; background: #2d333b; border-radius: 3px; }
+.phone .side.vol1 { left: -3px; top: 150px; height: 56px; }
+.phone .side.vol2 { left: -3px; top: 218px; height: 56px; }
+.phone .side.pwr { right: -3px; top: 190px; height: 86px; }
+.phone .screen {
+  position: absolute; inset: 12px; border-radius: 42px; overflow: hidden; background: #0f141a;
+  display: flex; flex-direction: column;
+}
+.phone .status {
+  position: relative; z-index: 3; display: flex; justify-content: space-between; align-items: center;
+  height: 44px; padding: 0 26px; font-size: 14px; font-weight: 700; flex: none; background: transparent;
+}
+.phone .status .island { position: absolute; left: 50%; top: 10px; width: 108px; height: 30px; margin-left: -54px; border-radius: 16px; background: #000; }
+.phone .status .sig { font-size: 11px; letter-spacing: 0.04em; opacity: 0.9; }
+.phone .put-away {
+  position: absolute; z-index: 4; top: 48px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: 0;
+  background: rgba(0, 0, 0, 0.35); color: #fff; font-size: 16px; line-height: 1; backdrop-filter: blur(6px);
+}
+.phone .homebar {
+  position: absolute; z-index: 4; bottom: 6px; left: 50%; width: 132px; height: 18px; margin-left: -66px; border: 0; padding: 0;
+  background: none; cursor: pointer;
+}
+.phone .homebar::after { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.85); }
+.phone .home {
+  position: absolute; inset: 0; padding: 50px 16px 36px; display: flex; flex-direction: column; overflow: auto;
+  background:
+    radial-gradient(120% 60% at 50% 105%, rgba(255, 150, 60, 0.55), transparent 60%),
+    linear-gradient(180deg, #13213f 0%, #2d1d48 45%, #6b2f4a 75%, #c0603a 100%);
+}
+/* A skyline along the bottom of the wallpaper. */
+.phone .home::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; opacity: 0.55;
+  background:
+    linear-gradient(#0b0f1c, #0b0f1c) 6% 100% / 30px 70px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 16% 100% / 22px 100px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 27% 100% / 40px 56px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 41% 100% / 26px 112px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 55% 100% / 44px 64px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 70% 100% / 24px 96px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 83% 100% / 36px 76px no-repeat,
+    linear-gradient(#0b0f1c, #0b0f1c) 97% 100% / 28px 54px no-repeat;
+}
+.phone .home-clock { text-align: center; margin: 12px 0 18px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); flex: none; }
+.phone .home-clock b { display: block; font-size: 54px; font-weight: 300; letter-spacing: -0.02em; line-height: 1; }
+.phone .home-clock small { font-size: 13px; opacity: 0.85; }
+.phone .home-grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 86px; gap: 6px 4px; align-content: start; position: relative; z-index: 1; }
+.phone .app-icon { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); font-size: 11px; }
+.phone .app-icon i { width: 58px; height: 58px; border-radius: 16px; font-size: 27px; }
+.phone .app-icon:active i { transform: scale(0.92); }
+.phone .app { position: absolute; inset: 0; padding-top: 44px; display: flex; flex-direction: column; background: #0f141a; }
+.phone .app-bar { padding: 8px 52px 10px 12px; font-size: 17px; }
+.phone .app-body { padding-bottom: 30px; }
+.phone .mind-map { min-height: 200px; }
+.phone .mind-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* On touch screens the phone is scaled down: keep the text readable by not shrinking app text further. */
+body.is-touch .phone .app-body { font-size: 15px; }
+
+/* ------------------------------------------------------------- the big map (BigMap.ts) */
+.minimap { cursor: pointer; }
+.bigmap {
+  position: fixed; inset: 0; z-index: 45; display: none; place-items: center; padding: 18px;
+  background: rgba(5, 8, 12, 0.72); backdrop-filter: blur(3px);
+}
+.bigmap.open { display: grid; animation: bm-in 0.2s ease-out; }
+@keyframes bm-in { from { opacity: 0; transform: scale(0.98); } }
+.bigmap .bm-frame {
+  position: relative; width: min(1180px, 100%); height: min(780px, 100%); border-radius: 18px; overflow: hidden;
+  background: #e8e2d4; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.15);
+  display: flex; flex-direction: column;
+}
+.bigmap header {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: #121820; color: #fff; flex: none;
+}
+.bigmap header b { font-size: 17px; margin-right: 10px; }
+.bigmap header small { color: var(--muted); font-size: 13px; }
+.bigmap .bm-x { width: 36px; height: 36px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 18px; }
+.bigmap .bm-x:hover { background: rgba(255, 255, 255, 0.2); }
+.bigmap .bm-canvas { position: relative; flex: 1; min-height: 0; }
+.bigmap .bm-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+.bigmap .bm-canvas canvas:active { cursor: grabbing; }
+.bigmap .bm-tools { position: absolute; right: 14px; top: 64px; display: flex; flex-direction: column; gap: 6px; }
+.bigmap .bm-tools button {
+  width: 40px; height: 40px; border-radius: 10px; border: 0; background: #fff; color: #111; font-size: 20px; font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.bigmap .bm-legend {
+  position: absolute; left: 12px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 6px 12px; max-width: calc(100% - 24px);
+  padding: 7px 11px; border-radius: 10px; background: rgba(18, 24, 32, 0.85); color: #fff; font-size: 12px;
+}
+.bigmap .bm-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.bigmap .bm-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; }
+.bigmap .bm-legend i.stn { border-radius: 2px; background: #d62828; }
+.bigmap .bm-hint { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 6px 12px; font-size: 12px; text-align: center; color: #fff; background: rgba(18, 24, 32, 0.7); }
+@media (max-height: 520px), (max-width: 700px) {
+  .bigmap { padding: 6px; }
+  .bigmap .bm-frame { border-radius: 12px; }
+  .bigmap header { padding: 6px 10px; }
+  .bigmap .bm-tools { top: 52px; }
+  .bigmap .bm-legend { font-size: 10px; bottom: 28px; }
+  .bigmap .bm-hint { font-size: 10px; }
+}
+
+/* ---- End credits (ui/Credits.ts) */
+.credits { position: fixed; inset: 0; z-index: 90; background: radial-gradient(ellipse at 50% 120%, #2a1b3d 0%, #07070b 70%); color: #f3efe6; overflow: hidden; pointer-events: auto; animation: cr-in 1.2s ease both; }
+.credits.out { animation: cr-out 0.6s ease both; }
+@keyframes cr-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cr-out { to { opacity: 0; } }
+.credits .cr-roll { position: absolute; left: 50%; width: min(560px, 90vw); margin-left: calc(min(560px, 90vw) / -2); text-align: center; will-change: transform; }
+.credits h1 { font: 800 clamp(34px, 6vw, 58px)/1.05 Georgia, 'Times New Roman', serif; margin: 6px 0; letter-spacing: 0.5px; }
+.credits h2 { font: 600 13px/1 Inter, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: #ffc233; margin: 54px 0 18px; }
+.credits .cr-small { font: 500 13px Inter, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: #b9b2a6; margin: 4px 0; }
+.credits .cr-end { margin: 48px 0 32px; font: 700 26px Georgia, serif; color: #ffd98a; }
+.credits .cr-end small { display: block; font: 600 12px Inter, sans-serif; letter-spacing: 3px; text-transform: uppercase; color: #b9b2a6; margin-bottom: 6px; }
+.credits .cr-line { font: 500 18px/1.5 Georgia, serif; margin: 12px 0; }
+.credits ul { list-style: none; padding: 0; margin: 0; }
+.credits li { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 7px 0; font: 15px Inter, sans-serif; }
+.credits li b { text-align: right; font-weight: 700; }
+.credits li span { text-align: left; color: #c9c2b5; font-style: italic; }
+.credits .cr-fin { font: 700 24px Georgia, serif; margin: 80px 0 22px; color: #ffd98a; }
+.credits .cr-go { margin: 0 auto 40px; font-size: 16px; padding: 12px 26px; }

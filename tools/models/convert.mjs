@@ -176,6 +176,11 @@ const manifest = fs.existsSync(path.join(out, 'manifest.json'))
   : { avatars: {}, animals: {}, anims: {} };
 manifest.license = cfg.license;
 
+/** Materials whose texture is missing from the raw download: material name -> map path relative to the avatar's own folder. */
+const FALLBACK_MAPS = {
+  f110_A_head: '../f_nurse/f152_head.jpg', // Female chef: no head texture shipped; the nurse's head texture stands in
+};
+
 async function convertAvatar(id, a, kind) {
   const dir = path.join(raw, 'avatars', id);
   if (!fs.existsSync(dir)) { console.warn(`skip ${id}: not downloaded`); return; }
@@ -217,6 +222,11 @@ async function convertAvatar(id, a, kind) {
       if (normalFile) {
         writeJPG(downsample(readTGA(path.join(dir, normalFile)), 1024), path.join(outDir, `${base}_n.jpg`), 90);
         entry.normalMap = `${base}_n.jpg`;
+      }
+      // Some downloads ship a material without its texture (the chef's head): use the named fallback and say so.
+      if (!entry.map && FALLBACK_MAPS[m.name]) {
+        entry.map = FALLBACK_MAPS[m.name];
+        console.warn(`warning: ${id}: no texture for material ${m.name} in the raw download; using ${entry.map}`);
       }
       materials[m.name] = entry;
     }

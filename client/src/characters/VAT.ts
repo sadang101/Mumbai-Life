@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { AvatarLibrary } from './AvatarLibrary.ts';
+import { addSkinZones, measureCloth, type AvatarLibrary } from './AvatarLibrary.ts';
+import { patchTint, pickVariants, type TintInfo } from './crowdTint.ts';
 
 /**
  * Vertex Animation Textures: bake a skinned avatar's clips into float textures (one texel per vertex per
@@ -26,6 +27,8 @@ export interface BakedAvatar {
   height: number;
   /** Shared uniforms; update `uTime` once per frame. */
   uniforms: { uTime: { value: number } };
+  /** Clothing colourways for the crowd (see crowdTint.ts): the shared shader inputs, filled once the body texture is measured. */
+  tint: TintInfo;
 }
 
 const CLIPS: { name: string; seconds: number; fps: number }[] = [
@@ -34,9 +37,11 @@ const CLIPS: { name: string; seconds: number; fps: number }[] = [
   { name: 'idle', seconds: 4, fps: 3 },
   { name: 'phone_text', seconds: 4, fps: 3 },
   { name: 'talk', seconds: 3, fps: 4 },
+  // Train passengers on the benches (trainInterior.ts): a near-still pose, so two frames are plenty.
+  { name: 'sit', seconds: 2, fps: 1 },
 ];
 
-export const VAT_CLIP = { walk: 0, idle: 1, phone: 2, talk: 3 } as const;
+export const VAT_CLIP = { walk: 0, idle: 1, phone: 2, talk: 3, sit: 4 } as const;
 
 export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedAvatar | null> {
   const root = await lib.instance(id);
@@ -151,6 +156,25 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
   geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  // Body/skin zone per vertex (for the colourways: skin is never recoloured).
+  const zones = new Float32Array(vcount);
+  parts.forEach((m, k) => {
+    addSkinZones(m.geometry, m.skeleton); // the library's zones, used to measure the garment colour
+    // The crowd's own zones: clavicles and upper arms count as clothing (a shoulder vertex must not turn a whole torso triangle into
+    // "maybe skin"), forearms, calves, feet and neck are maybe-skin, hands and fingers are skin.
+    const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+    const bones = m.skeleton.bones;
+    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      let best = 0, bw = -1;
+      if (si && sw) for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; best = si.getComponent(i, c); } }
+      const name = bones[best]?.name ?? '';
+      zones[starts[k] + i] = /Hand|Finger/i.test(name) ? 2 : /Forearm|Calf|Foot|Toe|Neck|Head/i.test(name) ? 1 : 0;
+    }
+  });
+  geo.setAttribute('aZone', new THREE.BufferAttribute(zones, 1));
+  // The recolour reads the zone as a flat (per-triangle) value; make a triangle's zone the lowest of its corners, so a big
+  // far-LOD torso triangle that touches a shoulder vertex still counts as clothing, not as maybe-skin.
+  provokeLowestZone(geo.index!.array as unknown as Uint32Array, zones);
   const vid = new Float32Array(vcount);
   for (let i = 0; i < vcount; i++) vid[i] = i;
   geo.setAttribute('vid', new THREE.BufferAttribute(vid, 1));
@@ -167,11 +191,27 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
   });
   const lod = buildLod(geo, dom, LOD_TRIANGLES);
 
+  // Measure the garment and skin colours of the body texture, then choose the three colourways.
+  const tint: TintInfo = { skinRef: new THREE.Vector3(0.06, 0.4, 0.7), clothHue: 0.6, strict: 0, variants: [new THREE.Vector2(0, 1), new THREE.Vector2(0, 1), new THREE.Vector2(0, 1)] };
+  const bodyIdx = srcMats.findIndex((m) => /body/i.test(m.name));
+  if (bodyIdx >= 0) {
+    const bodyPart = parts.find((m) => (Array.isArray(m.material) ? m.material : [m.material]).includes(srcMats[bodyIdx])) ?? parts[0];
+    const info = await measureCloth(`vat-${id}`, srcMats[bodyIdx].map, bodyPart.geometry);
+    // The garment hue is taken from the torso and sleeves only (not from shoes or trousers), so the recolour targets the top.
+    const top = torsoHue(srcMats[bodyIdx].map, bodyPart);
+    if (top != null) info.clothHue = top;
+    tint.skinRef.copy(info.skin);
+    tint.clothHue = info.clothHue;
+    tint.variants = pickVariants(id, info);
+    // A garment whose colour sits next to the skin tone (a tan sweater): judge "is this skin" much more strictly.
+    tint.strict = Math.min(Math.abs(info.clothHue - info.skin.x), 1 - Math.abs(info.clothHue - info.skin.x)) < 0.09 ? 1 : 0;
+  }
   const uniforms = { uTime: { value: 0 } };
-  const clipData = new Float32Array(16);
+  const clipData = new Float32Array(4 * CLIPS.length);
   clips.forEach((c, i) => clipData.set([c.offset, c.frames, c.fps, 0], i * 4));
   const materials = srcMats.map((m) => {
     const mat = m.clone();
+    const isBody = /body/i.test(m.name);
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uPos = { value: posTex };
       shader.uniforms.uNrm = { value: nrmTex };
@@ -185,7 +225,7 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
           uniform sampler2D uPos;
           uniform sampler2D uNrm;
           uniform float uTime;
-          uniform vec4 uClips[4];
+          uniform vec4 uClips[${CLIPS.length}];
           uniform float uRows;
           ivec2 vatTexel(float frame) {
             float idx = frame * uRows * 2048.0 + vid;
@@ -203,16 +243,70 @@ export async function bakeAvatar(lib: AvatarLibrary, id: string): Promise<BakedA
           vec3 objectTangent = vec3(tangent.xyz);
           #endif`)
         .replace('#include <begin_vertex>', 'vec3 transformed = vatP;');
+      if (isBody) patchTint(shader, tint, 'instance');
     };
     mat.customProgramCacheKey = () => `vat-${id}-${m.name}`;
     return mat;
   });
 
-  return { id, geometry: geo, lod, materials, clips, height: entry.height, uniforms };
+  return { id, geometry: geo, lod, materials, clips, height: entry.height, uniforms, tint };
+}
+
+/** Rotates every triangle so its last (flat-shading) vertex has the lowest zone value of the three. Winding is kept. */
+function provokeLowestZone(index: ArrayLike<number> & { [i: number]: number }, zone: Float32Array) {
+  for (let i = 0; i + 2 < index.length; i += 3) {
+    const a = index[i], b = index[i + 1], c = index[i + 2];
+    const za = zone[a], zb = zone[b], zc = zone[c];
+    if (zc <= za && zc <= zb) continue;
+    if (za <= zb) {
+      // a is lowest: (a,b,c) -> (b,c,a)
+      index[i] = b; index[i + 1] = c; index[i + 2] = a;
+    } else {
+      // b is lowest: (a,b,c) -> (c,a,b)
+      index[i] = c; index[i + 1] = a; index[i + 2] = b;
+    }
+  }
+}
+
+/** Dominant saturated hue (0..1) of the texture where the torso and sleeves (spine, clavicle, arm bones) are mapped; null if unreadable. */
+function torsoHue(tex: THREE.Texture | null | undefined, part: THREE.SkinnedMesh): number | null {
+  try {
+    const img = tex?.image as HTMLImageElement | undefined;
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const S = 256;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, S, S);
+    const px = ctx.getImageData(0, 0, S, S).data;
+    const g = part.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, uv = g.attributes.uv;
+    const bones = part.skeleton.bones;
+    const bins = new Float32Array(36);
+    for (let v = 0; v < g.attributes.position.count; v++) {
+      let best = 0, bw = -1;
+      for (let c = 0; c < 4; c++) { const w = sw.getComponent(v, c); if (w > bw) { bw = w; best = si.getComponent(v, c); } }
+      if (!/Spine|Clavicle|UpperArm|Forearm/i.test(bones[best]?.name ?? '')) continue;
+      const u = uv.getX(v) - Math.floor(uv.getX(v)), w2 = uv.getY(v) - Math.floor(uv.getY(v));
+      const o = (Math.min(S - 1, Math.floor((1 - w2) * S)) * S + Math.min(S - 1, Math.floor(u * S))) * 4;
+      const r = px[o] / 255, gg = px[o + 1] / 255, b = px[o + 2] / 255;
+      const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), d = mx - mn;
+      if (d < 1e-4 || d / mx < 0.18 || mx < 0.12) continue;
+      let h = mx === r ? ((gg - b) / d) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4;
+      h = (h / 6 + 1) % 1;
+      bins[Math.floor(h * 36) % 36] += (d / mx) * mx;
+    }
+    let bi = 0;
+    for (let i = 1; i < 36; i++) if (bins[i] > bins[bi]) bi = i;
+    return bins[bi] > 0 ? (bi + 0.5) / 36 : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Target triangle count for far crowd people. */
 const LOD_TRIANGLES = 1500;
+/** UV grid used when clustering the far-crowd mesh (see buildLod). */
+export const lodConfig = { uvCells: 8 };
 
 /**
  * Vertex-clustering decimation on the rest pose. Vertices that share a grid cell, a material group,
@@ -224,6 +318,7 @@ const LOD_TRIANGLES = 1500;
 function buildLod(geo: THREE.BufferGeometry, dom: Int32Array, target: number): THREE.BufferGeometry {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  const uvs = geo.attributes.uv as THREE.BufferAttribute;
   const index = geo.index!.array as ArrayLike<number>;
   geo.computeBoundingBox();
   const bb = geo.boundingBox!;
@@ -239,7 +334,9 @@ function buildLod(geo: THREE.BufferGeometry, dom: Int32Array, target: number): T
     for (const g of geo.groups) {
       const rep = new Map<string, number>();
       const map = (v: number) => {
-        const key = `${dom[v]}|${octant(v)}|${Math.floor((pos.getX(v) - bb.min.x) / cell)}|${Math.floor((pos.getY(v) - bb.min.y) / cell)}|${Math.floor((pos.getZ(v) - bb.min.z) / cell)}`;
+        // The texture coordinate is part of the key too: without it a triangle could join vertices from different UV islands
+        // (jacket, skin, trousers) and sample the wrong part of the texture (bare-torso crowd men).
+        const key = `${dom[v]}|${octant(v)}|${Math.floor(uvs.getX(v) * lodConfig.uvCells)}|${Math.floor(uvs.getY(v) * lodConfig.uvCells)}|${Math.floor((pos.getX(v) - bb.min.x) / cell)}|${Math.floor((pos.getY(v) - bb.min.y) / cell)}|${Math.floor((pos.getZ(v) - bb.min.z) / cell)}`;
         let r = rep.get(key);
         if (r === undefined) rep.set(key, (r = v));
         return r;
@@ -262,7 +359,8 @@ function buildLod(geo: THREE.BufferGeometry, dom: Int32Array, target: number): T
     else { hi = mid; best = r; }
   }
   const lod = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'uv', 'vid']) lod.setAttribute(name, geo.attributes[name]);
+  for (const name of ['position', 'normal', 'uv', 'vid', 'aZone']) lod.setAttribute(name, geo.attributes[name]);
+  provokeLowestZone(best.out as unknown as Uint32Array, geo.attributes.aZone.array as Float32Array);
   lod.setIndex(best.out);
   for (const g of best.groups) if (g.count) lod.addGroup(g.start, g.count, g.materialIndex);
   lod.boundingSphere = geo.boundingSphere!.clone();
