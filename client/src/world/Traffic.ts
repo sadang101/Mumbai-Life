@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Lane, RoadNetwork } from './RoadNetwork.ts';
-import { CAR_COLORS, vehicleMaterials, vehicleModels, type Slot, type VehicleKind } from './vehicleModels.ts';
+import { CAR_COLORS, vehicleLods, vehicleMaterials, vehicleModels, type Slot, type VehicleKind } from './vehicleModels.ts';
 
 interface Agent {
   id: number;
@@ -45,6 +45,8 @@ function boxesOverlap(ax: number, az: number, ay: number, al: number, aw: number
   return true;
 }
 
+/** Distances (m) where traffic switches to a vehicle's LOD1 and LOD2 (kinds with a Blender model). */
+const LOD_NEAR = 30, LOD_FAR = 80;
 const KINDS: [VehicleKind, number][] = [['auto', 0.33], ['taxi', 0.18], ['hatch', 0.2], ['sedan', 0.14], ['suv', 0.08], ['bus', 0.05], ['police', 0.02]];
 
 function pickKind(wide: boolean): VehicleKind {
@@ -62,7 +64,8 @@ function pickKind(wide: boolean): VehicleKind {
 export class Traffic {
   readonly group = new THREE.Group();
   private agents: Agent[] = [];
-  private meshes = new Map<VehicleKind, { slot: Slot; mesh: THREE.InstancedMesh }[]>();
+  /** Per kind, one set of instanced slot meshes per LOD (near to far); procedural kinds have one. */
+  private meshes = new Map<VehicleKind, { slot: Slot; mesh: THREE.InstancedMesh }[][]>();
   private tmp = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   // Reused every frame (no per-frame allocation, PRINCIPLES.md A3).
@@ -71,7 +74,7 @@ export class Traffic {
   private pos = { x: 0, z: 0, yaw: 0 };
   private vPos = new THREE.Vector3();
   private vOne = new THREE.Vector3(1, 1, 1);
-  private counts = new Map<VehicleKind, number>();
+  private counts = new Map<object, number>();
   private spawnTimer = 0;
   private nextId = 1;
   private fp = { x: 0, z: 0, yaw: 0 };
@@ -83,19 +86,21 @@ export class Traffic {
     const models = vehicleModels();
     const mats = vehicleMaterials();
     for (const [kind] of KINDS) {
-      const model = models[kind];
-      const list: { slot: Slot; mesh: THREE.InstancedMesh }[] = [];
-      for (const [slot, geo] of Object.entries(model.parts) as [Slot, THREE.BufferGeometry][]) {
-        const mesh = new THREE.InstancedMesh(geo, mats[slot], max);
-        mesh.count = 0;
-        mesh.castShadow = shadows && (slot === 'paint' || slot === 'canopy');
-        mesh.receiveShadow = shadows;
-        mesh.frustumCulled = false;
-        if (slot === 'paint') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-        this.group.add(mesh);
-        list.push({ slot, mesh });
-      }
-      this.meshes.set(kind, list);
+      const levels = (vehicleLods[kind] ?? [models[kind].parts]).map((parts) => {
+        const list: { slot: Slot; mesh: THREE.InstancedMesh }[] = [];
+        for (const [slot, geo] of Object.entries(parts) as [Slot, THREE.BufferGeometry][]) {
+          const mesh = new THREE.InstancedMesh(geo, mats[slot], max);
+          mesh.count = 0;
+          mesh.castShadow = shadows && (slot === 'paint' || slot === 'canopy');
+          mesh.receiveShadow = shadows;
+          mesh.frustumCulled = false;
+          if (slot === 'paint') mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+          this.group.add(mesh);
+          list.push({ slot, mesh });
+        }
+        return list;
+      });
+      this.meshes.set(kind, levels);
     }
   }
 
@@ -146,7 +151,7 @@ export class Traffic {
 
   update(dt: number, focus: THREE.Vector3, active: boolean) {
     if (!active) {
-      for (const list of this.meshes.values()) for (const { mesh } of list) mesh.count = 0;
+      for (const levels of this.meshes.values()) for (const list of levels) for (const { mesh } of list) mesh.count = 0;
       return;
     }
     // Keep the population topped up, spawning out of sight first
@@ -320,17 +325,20 @@ export class Traffic {
     const counts = this.counts;
     counts.clear();
     for (const a of this.agents) {
-      const i = counts.get(a.kind) ?? 0;
-      counts.set(a.kind, i + 1);
+      const levels = this.meshes.get(a.kind)!;
+      const d = Math.hypot(a.x - focus.x, a.z - focus.z);
+      const list = levels[Math.min(levels.length - 1, d < LOD_NEAR ? 0 : d < LOD_FAR ? 1 : 2)];
+      const i = counts.get(list) ?? 0;
+      counts.set(list, i + 1);
       this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, a.yaw);
       this.tmp.compose(this.vPos.set(a.x, 0.03, a.z), this.q, this.vOne);
-      for (const { slot, mesh } of this.meshes.get(a.kind)!) {
+      for (const { slot, mesh } of list) {
         mesh.setMatrixAt(i, this.tmp);
         if (slot === 'paint') mesh.setColorAt(i, a.color);
       }
     }
-    for (const [kind, list] of this.meshes) {
-      const n = counts.get(kind) ?? 0;
+    for (const levels of this.meshes.values()) for (const list of levels) {
+      const n = counts.get(list) ?? 0;
       for (const { mesh } of list) {
         mesh.count = n;
         mesh.instanceMatrix.needsUpdate = true;

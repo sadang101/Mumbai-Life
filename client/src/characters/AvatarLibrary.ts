@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { COLORWAYS, HAIR_COLORS, SKIN_TONES, type Look } from '@ml/shared';
+import { gltfLoader, ktx2Loader } from '../engine/loaders.ts';
 
-/** Shapes of client/public/models/manifest.json (written by tools/models/convert.mjs). */
+/** Shapes of client/public/models/manifest.json (written by tools/models/convert.mjs, textures made .ktx2 by optimize.mjs). */
 export interface AvatarEntry {
   file: string;
   dir: string;
@@ -11,7 +11,8 @@ export interface AvatarEntry {
   role: 'player' | 'crowd' | 'police';
   height: number;
   verts: number;
-  materials: Record<string, { map?: string; normalMap?: string; alpha?: boolean }>;
+  /** `sample`: a small JPG of the colour map, for reading colours on the CPU (a compressed texture cannot be read back). */
+  materials: Record<string, { map?: string; normalMap?: string; alpha?: boolean; sample?: string }>;
 }
 
 interface AnimHeader {
@@ -156,7 +157,7 @@ export function measureCloth(key: string, tex: THREE.Texture | null | undefined,
   p = new Promise<ClothInfo>((resolve) => {
     const run = () => {
       try {
-        const img = tex.image as HTMLImageElement;
+        const img = (tex.userData.sample ?? tex.image) as HTMLImageElement;
         const S = 256;
         const c = document.createElement('canvas');
         c.width = c.height = S;
@@ -193,7 +194,7 @@ export function measureCloth(key: string, tex: THREE.Texture | null | undefined,
       }
     };
     const iv = setInterval(() => {
-      const im = tex.image as HTMLImageElement | undefined;
+      const im = (tex.userData.sample ?? tex.image) as HTMLImageElement | undefined;
       if (im?.complete && im.naturalWidth) {
         clearInterval(iv);
         run();
@@ -287,7 +288,6 @@ function tintMaterial(mat: THREE.MeshStandardMaterial, kind: 'body' | 'head' | '
  */
 export class AvatarLibrary {
   manifest!: ModelManifest;
-  private gltf = new GLTFLoader();
   private tex = new THREE.TextureLoader();
   private templates = new Map<string, Promise<THREE.Object3D>>();
   private clips: Record<'m' | 'f', Map<string, ClipInfo>> = { m: new Map(), f: new Map() };
@@ -358,16 +358,33 @@ export class AvatarLibrary {
     return this.manifest.avatars[id] ?? this.manifest.animals[id];
   }
 
-  /** `waits` collects a promise that settles when the image has arrived (or failed), so callers can hold a character back until it has its colours. */
-  private loadTexture(url: string, srgb: boolean, waits?: Promise<void>[]) {
-    let done!: () => void;
-    waits?.push(new Promise<void>((r) => (done = r)));
-    const t = this.tex.load(url, () => done?.(), undefined, () => done?.());
-    // UVs come from the original FBX (via GLTFExporter, unchanged), which expect flipped textures.
-    t.flipY = true;
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.anisotropy = this.anisotropy;
-    return t;
+  /**
+   * Loads a texture and hands it to `set`: .ktx2 through the shared KTX2 loader, anything else as an image.
+   * `waits` gets a promise that settles when it has arrived (or failed), so callers can hold a character back
+   * until it has its colours. `sample` (a small JPG of the same picture) is kept in `userData.sample` for
+   * reading colours on the CPU.
+   */
+  private loadTexture(url: string, srgb: boolean, waits: Promise<void>[], set: (t: THREE.Texture) => void, sample?: string) {
+    waits.push(new Promise<void>((done) => {
+      const setup = (t: THREE.Texture) => {
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.anisotropy = this.anisotropy;
+        if (sample) {
+          const im = new Image();
+          im.src = sample;
+          t.userData.sample = im;
+        }
+        set(t);
+      };
+      // optimize.mjs flips .ktx2 pixels when encoding, so they need no flipY (compressed textures can't have one).
+      if (url.endsWith('.ktx2')) ktx2Loader.load(url, (t) => (setup(t), done()), undefined, () => done());
+      else {
+        const t = this.tex.load(url, () => done(), undefined, () => done());
+        // UVs come from the original FBX (via GLTFExporter, unchanged), which expect flipped textures.
+        t.flipY = true;
+        setup(t);
+      }
+    }));
   }
 
   /** Loads (once) the avatar template with its textured materials. */
@@ -376,7 +393,7 @@ export class AvatarLibrary {
     if (!p) {
       const e = this.entry(id);
       if (!e) return Promise.reject(new Error(`Unknown avatar ${id}`));
-      p = this.gltf.loadAsync(BASE + e.file).then(async (g) => {
+      p = gltfLoader.loadAsync(BASE + e.file).then(async (g) => {
         const root = g.scene;
         // A material whose colour map has not arrived yet draws black, so the template is not handed out until its maps are in.
         const waits: Promise<void>[] = [];
@@ -396,8 +413,8 @@ export class AvatarLibrary {
           const fixed = mats.map((mat) => {
             const spec = e.materials[mat.name] ?? {};
             const s = new THREE.MeshStandardMaterial({ name: mat.name, roughness: 0.75, metalness: 0 });
-            if (spec.map) s.map = this.loadTexture(BASE + e.dir + spec.map, true, waits);
-            if (spec.normalMap) s.normalMap = this.loadTexture(BASE + e.dir + spec.normalMap, false);
+            if (spec.map) this.loadTexture(BASE + e.dir + spec.map, true, waits, (t) => (s.map = t), spec.sample && BASE + e.dir + spec.sample);
+            if (spec.normalMap) this.loadTexture(BASE + e.dir + spec.normalMap, false, waits, (t) => (s.normalMap = t));
             if (spec.alpha) {
               s.alphaTest = 0.45;
               s.side = THREE.DoubleSide;

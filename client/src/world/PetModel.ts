@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { PetSpec } from '@ml/shared';
 import type { AvatarLibrary } from '../characters/AvatarLibrary.ts';
+import { gltfLoader } from '../engine/loaders.ts';
 
 export type PetPose = 'stand' | 'sit' | 'lie';
 
@@ -121,7 +121,7 @@ export class PetModel {
 
   // ---------------------------------------------------------------- cats
   private async buildCat(spec: PetSpec) {
-    PetModel.catGltf ??= new GLTFLoader().loadAsync('/models/pets/cat/cat.glb') as never;
+    PetModel.catGltf ??= gltfLoader.loadAsync('/models/pets/cat/cat.glb') as never;
     const g = await PetModel.catGltf;
     const obj = SkeletonUtils.clone(g.scene) as THREE.Group;
     obj.traverse((o) => {

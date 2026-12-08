@@ -173,6 +173,8 @@ export class ChunkManager {
       c.group.visible = d < drawDist;
       const det = c.group.userData.detail as THREE.Group | undefined;
       if (det) det.visible = d < detailDist;
+      // Far stand-ins (walls without chajjas) give way to their merged near version in `detail`.
+      for (const o of (c.group.userData.far as THREE.Object3D[] | undefined) ?? []) o.visible = !det?.visible;
     }
   }
 

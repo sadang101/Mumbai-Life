@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { gltfLoader } from '../engine/loaders.ts';
 
 /** The 'sit' clip puts the hips this far above the feet (chair height); seats are given at the cushion. */
 export const SIT_HIP = 0.55;
@@ -609,6 +610,43 @@ let cache: Record<VehicleKind, VehicleModel> | null = null;
 export function vehicleModels() {
   cache ??= { hatch: car('hatch'), sedan: car('sedan'), suv: car('suv'), taxi: car('taxi'), auto: auto(), bus: bus(), scooter: scooter(), police: car('police'), bicycle: bicycle() };
   return cache;
+}
+
+/** Slot geometry per LOD (near to far) for kinds with a Blender model; traffic picks one by distance. */
+export const vehicleLods: Partial<Record<VehicleKind, VehicleModel['parts'][]>> = {};
+
+const SLOTS = new Set<string>(['paint', 'glass', 'trim', 'rubber', 'light', 'tail', 'canopy', 'accent', 'stripe']);
+
+/**
+ * Swaps in the Blender-made models (docs/design/ART-PIPELINE.md): `<kind>.glb` with nodes `<kind>_LOD0..2`,
+ * each holding meshes whose materials are named by slot. Same conventions as the procedural model (faces +z,
+ * +x left, origin at ground centre), so seats, size and colliders stay. LOD0 becomes the model's `parts`.
+ * Call before Traffic is built; if the file fails to load, the procedural model stays.
+ */
+export async function loadVehicleModels() {
+  for (const kind of ['auto'] as const) {
+    try {
+      const gltf = await gltfLoader.loadAsync(`/models/vehicles/${kind}/${kind}.glb`);
+      gltf.scene.updateMatrixWorld(true);
+      const lods: VehicleModel['parts'][] = [];
+      for (let i = 0; ; i++) {
+        const node = gltf.scene.getObjectByName(`${kind}_LOD${i}`);
+        if (!node) break;
+        const bySlot: Partial<Record<Slot, THREE.BufferGeometry[]>> = {};
+        node.traverse((o) => {
+          const m = o as THREE.Mesh;
+          const slot = (m.material as THREE.Material | undefined)?.name;
+          if (m.isMesh && slot && SLOTS.has(slot)) (bySlot[slot as Slot] ??= []).push(m.geometry.clone().applyMatrix4(m.matrixWorld));
+        });
+        lods.push(Object.fromEntries(Object.entries(bySlot).map(([s, gs]) => [s, merge(gs!)])));
+      }
+      if (!lods.length) throw new Error(`no ${kind}_LOD0 node`);
+      vehicleModels()[kind].parts = lods[0];
+      vehicleLods[kind] = lods;
+    } catch (e) {
+      console.warn(`Vehicle model ${kind}.glb not loaded, keeping the procedural one`, e);
+    }
+  }
 }
 
 let mats: Record<Slot, THREE.MeshStandardMaterial> | null = null;

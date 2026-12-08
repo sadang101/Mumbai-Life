@@ -236,7 +236,6 @@ export interface PropAssets {
   ads: THREE.MeshStandardMaterial;
   hoardingFrame: THREE.MeshStandardMaterial;
   sidewalk: THREE.MeshStandardMaterial;
-  parapet: THREE.MeshStandardMaterial;
   tree: { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry; woodMat: THREE.Material; leafMat: THREE.MeshStandardMaterial };
   lamp: { frame: THREE.BufferGeometry; head: THREE.BufferGeometry; frameMat: THREE.Material; headMat: THREE.MeshStandardMaterial };
   glow: { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial };
@@ -253,7 +252,6 @@ export function createProps(footwayMap: THREE.Texture): PropAssets {
   ads.emissiveMap = ads.map;
   const hoardingFrame = new THREE.MeshStandardMaterial({ color: 0x3b3f44, metalness: 0.6, roughness: 0.5 });
   const sidewalk = new THREE.MeshStandardMaterial({ map: footwayMap, color: 0xd8d0c4, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-  const parapet = new THREE.MeshStandardMaterial({ color: 0xbdb6aa, roughness: 0.95 });
 
   const t = treeGeometry();
   const leafMat = new THREE.MeshStandardMaterial({ map: leafCanvas(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
@@ -271,7 +269,7 @@ export function createProps(footwayMap: THREE.Texture): PropAssets {
   });
 
   return {
-    shop, ads, hoardingFrame, sidewalk, parapet,
+    shop, ads, hoardingFrame, sidewalk,
     tree: { wood: t.wood, leaves: t.leaves, woodMat, leafMat },
     lamp: { frame: l.frame, head: l.head, frameMat, headMat },
     glow: { geo: glowGeo, mat: glowMat },

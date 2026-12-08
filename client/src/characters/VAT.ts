@@ -271,7 +271,7 @@ function provokeLowestZone(index: ArrayLike<number> & { [i: number]: number }, z
 /** Dominant saturated hue (0..1) of the texture where the torso and sleeves (spine, clavicle, arm bones) are mapped; null if unreadable. */
 function torsoHue(tex: THREE.Texture | null | undefined, part: THREE.SkinnedMesh): number | null {
   try {
-    const img = tex?.image as HTMLImageElement | undefined;
+    const img = (tex?.userData.sample ?? tex?.image) as HTMLImageElement | undefined;
     if (!img || !img.complete || !img.naturalWidth) return null;
     const S = 256;
     const cv = document.createElement('canvas');

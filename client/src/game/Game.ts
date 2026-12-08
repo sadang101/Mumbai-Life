@@ -6,6 +6,7 @@ import { createGradePass } from '../world/grade.ts';
 import { FixedStep } from '../engine/FixedStep.ts';
 import { CityEvents } from './CityEvents.ts';
 import { Profiler } from '../engine/Profiler.ts';
+import { initLoaders } from '../engine/loaders.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { streetSpot, ACCOUNTS, DEFAULT_LOOK, INTERACTION_BY_ID, JOB_BY_ID, NET_SEND_HZ, formatClock, toGameTime, weatherAt, type Look, type PlayerPublic, type ServerMsg } from '@ml/shared';
@@ -53,7 +54,7 @@ import { Crowd } from '../world/Crowd.ts';
 import { Trains } from '../world/Trains.ts';
 import { Railway } from '../world/Railway.ts';
 import { layoutLines } from '../world/railLayout.ts';
-import { setVehicleNight } from '../world/vehicleModels.ts';
+import { loadVehicleModels, setVehicleNight } from '../world/vehicleModels.ts';
 import type { RailLineData } from '@ml/shared';
 
 type Welcome = Extract<ServerMsg, { t: 'welcome' }>;
@@ -168,6 +169,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.info.autoReset = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    initLoaders(this.renderer);
     this.renderer.shadowMap.enabled = quality.shadowMapSize > 0;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.3, 5000);
@@ -194,6 +196,7 @@ export class Game {
       fetch('/map/rail.json').then((r) => r.json() as Promise<RailLineData[]>),
       RoadNetwork.load(),
       fetch('/map/landmarks.json').then((r) => r.json() as Promise<{ k: string; n?: string; x: number; z: number }[]>),
+      loadVehicleModels(),
     ]);
     this.roads = roads;
     // Restaurant price tiers follow the neighbourhood (nearest station).

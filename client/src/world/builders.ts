@@ -44,6 +44,18 @@ class GeoBuilder {
   }
 }
 
+/** A new builder holding both builders' triangles (both must have vertex colours, or neither). */
+function concat(a: GeoBuilder, b: GeoBuilder) {
+  const out = new GeoBuilder();
+  out.pos = a.pos.concat(b.pos);
+  out.nor = a.nor.concat(b.nor);
+  out.uv = a.uv.concat(b.uv);
+  out.col = a.col.concat(b.col);
+  const base = a.count;
+  out.idx = a.idx.concat(b.idx.map((i) => i + base));
+  return out;
+}
+
 /** Triangle soup for a chunk's static physics collider. */
 export class ColliderSoup {
   pos: number[] = [];
@@ -265,6 +277,8 @@ const WALL_COLORS = [
   0xe6cfc4, 0xd2dbc6, 0xc7d4dc, 0xf0e2b6, 0xdcc3a2, 0xb5b0a6, 0xe0d6e8, 0xa9b8a4,
 ].map((c) => new THREE.Color(c));
 const GLASS_COLORS = [0xd5e3ee, 0xc4d6dc, 0xe2e9ee, 0xb9cbd9, 0xd0dccd].map((c) => new THREE.Color(c));
+/** Roof parapets: the old plain parapet material's colour, now as a vertex colour on the roof mesh. */
+const PARAPET_COLOR = new THREE.Color(0xbdb6aa);
 const ROOF_COLORS = [0xa29d93, 0x8f8a82, 0xb5aea2, 0x7d7a74, 0x9a8f7f, 0x6e7b86].map((c) => new THREE.Color(c));
 
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link']);
@@ -633,8 +647,8 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const ax = outer[i * 2], az = outer[i * 2 + 1], bx = outer[j * 2], bz = outer[j * 2 + 1];
-        wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, false, 0, 4, 4);
-        wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, true, 0, 4, 4);
+        wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, false, 0, 4, 4, PARAPET_COLOR);
+        wallQuad(parapets, ax, az, bx, bz, bd.h, bd.h + 0.9, true, 0, 4, 4, PARAPET_COLOR);
         // Without this you could walk straight off the terrace during the rooftop chapters.
         if (opts.solidRoofs?.has(bd.id)) wallQuad(parapetWalls, ax, az, bx, bz, bd.h, bd.h + 1.6, false, 0, 4, 4);
       }
@@ -659,11 +673,17 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
       if (pointInPolygon(cx, cz, outer)) hoarding(adBoards, adFrames, outer, cx, cz, bd.h, Math.floor(r * 1e6));
     }
   }
+  // Draw calls: near chunks draw walls and chajjas as one mesh (in `detail`); far chunks draw the walls alone
+  // (`far`, hidden by ChunkManager while `detail` shows). The walls' few hundred triangles are stored twice.
+  const far: THREE.Object3D[] = [];
+  group.userData.far = far;
   for (let s = 0; s < walls.length; s++) {
-    addMesh(walls[s].build(), mats.facades[s], 0, true);
+    const wm = addMesh(walls[s].build(), mats.facades[s], 0, true);
     soup.add(walls[s]);
-    const lm = addMesh(ledges[s].build(), mats.facades[s], 0, true);
-    if (lm) detail.add(lm);
+    if (!ledges[s].idx.length) continue;
+    if (wm) far.push(wm);
+    const nm = addMesh(concat(walls[s], ledges[s]).build(), mats.facades[s], 0, true);
+    if (nm) detail.add(nm);
   }
   soup.add(balconyShell);
   const gm = addMesh(grilles.build(), mats.grille);
@@ -672,10 +692,10 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   soup.add(doors);
   addMesh(shops.build(), mats.props.shop, 0, true);
   soup.add(shops);
-  addMesh(roofs.build(), mats.roof, 0, true);
+  // Parapets share the roof mesh (one draw call); only the roofs themselves go to the collider.
+  addMesh(concat(roofs, parapets).build(), mats.roof, 0, true);
   soup.add(roofs);
   soup.add(parapetWalls);
-  addMesh(parapets.build(), mats.props.parapet, 0, true);
   const adMesh = addMesh(adBoards.build(), mats.props.ads, 0, true);
   const adFrameMesh = addMesh(adFrames.build(), mats.props.hoardingFrame, 0, true);
   for (const m of [adMesh, adFrameMesh]) if (m) detail.add(m);
