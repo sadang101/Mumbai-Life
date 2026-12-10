@@ -9,6 +9,7 @@ import { Ragdoll } from '../characters/Ragdoll.ts';
 import type { Physics } from '../engine/Physics.ts';
 import type { Interactions } from '../game/Interactions.ts';
 import { PAVEMENT_HEIGHT, pavementOffset, pavementWidth, type Lane, type RoadNetwork } from './RoadNetwork.ts';
+import { footObstacles, obstacleKey } from './streetClutter.ts';
 
 interface Crossing { x0: number; z0: number; x1: number; z1: number; t: number; len: number }
 
@@ -57,6 +58,9 @@ interface Ped {
   stuck: number;
   /** Which side this person overtakes on (+1 left, -1 right), kept while passing so they don't dither. */
   pass: number;
+  /** Sides already chosen round fixed obstacles on lane `lockLane` (edge * 2 + fwd), kept until we are past them: no dithering. */
+  locks: { ox: number; oz: number; t: number }[];
+  lockLane: number;
   /** Seconds until the next look-ahead for walls and height. */
   checkT: number;
   /** Footpath ahead was blocked and we already moved to the other side of this road. */
@@ -263,7 +267,7 @@ export class Crowd {
     const p: Ped = {
       id: this.nextId++, variant: 0, avatar: Math.floor(Math.random() * this.baked.length), walking: true, lane: null, s: 0, side: 1, speed: 1.2,
       y: ROAD_Y, ty: ROAD_Y, yaw: 0, clip: VAT_CLIP.walk, phase: Math.random() * 10, near: null, attention: 0, police: false, alive: true,
-      cross: null, route: null, down: null, cur: 0, far: false, lean: 0.12 + Math.random() * 0.76, dodge: 0, stuck: 0, pass: 0, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
+      cross: null, route: null, down: null, cur: 0, far: false, lean: 0.12 + Math.random() * 0.76, dodge: 0, stuck: 0, pass: 0, locks: [], lockLane: -1, checkT: Math.random() * 0.3, flipped: false, reversed: 0,
       ...init,
     };
     p.variant = variantOf(p.id);
@@ -372,6 +376,14 @@ export class Crowd {
     return p.side * m;
   }
 
+  /** Whether walkOffset would honour dodge `d` unclamped (within 5 cm), i.e. the footpath has room for it. */
+  private dodgeFits(p: Ped, w: number, d: number) {
+    const pw = pavementWidth(w);
+    if (!pw) return Math.abs(d) <= 0.35;
+    const m = pavementOffset(w) + (p.lean - 0.5) * (pw - 0.56) * p.side + d * p.side;
+    return m >= w / 2 + 0.23 && m <= w / 2 + pw - 0.23;
+  }
+
   /** People riding the trains near the player (Trains.passengers): drawn with the same instanced crowd. */
   passengers: readonly { x: number; y: number; z: number; yaw: number; sit: boolean; seed: number }[] = [];
 
@@ -453,15 +465,40 @@ export class Crowd {
       const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
       let slow = 1, dodgeTo = 0;
       let passing = false;
+      const laneW = this.roads.edges[p.lane.edge].w;
+      const laneKey = p.lane.edge * 2 + (p.lane.fwd ? 1 : 0);
       const steer = (ox: number, oz: number, radius: number, oncoming: boolean, still: boolean, oSpeed = 0) => {
         const dx = ox - p.x, dz = oz - p.z;
         const dd = Math.hypot(dx, dz);
         if (dd > radius + 2.2) return;
         const ahead = dx * fx + dz * fz;
         const lat = dx * fz - dz * fx; // + = obstacle to our left
+        // A side chosen for this fixed obstacle holds until we are past it. (Re-deciding every frame from lat, which
+        // moves with our own sidestep and yaw, made walkers shimmy and swap sides.)
+        if (still && p.lockLane === laneKey) {
+          const i = p.locks.findIndex((l) => l.ox === ox && l.oz === oz);
+          if (i >= 0) {
+            if (ahead < -0.5) p.locks.splice(i, 1);
+            else { const t = p.locks[i].t; if (Math.abs(t) > Math.abs(dodgeTo)) dodgeTo = t; return; }
+          }
+        }
         if (ahead > -0.2 && ahead < radius + 2.0 && Math.abs(lat) < radius + 0.15) {
           if (oncoming) dodgeTo = Math.max(dodgeTo, 0.55); // both keep left
-          else if (still) dodgeTo = lat > 0 ? Math.min(dodgeTo, -0.8) : Math.max(dodgeTo, 0.8);
+          else if (still && !pavementWidth(laneW)) dodgeTo = lat > 0 ? Math.min(dodgeTo, -0.8) : Math.max(dodgeTo, 0.8); // gullies: as before
+          else if (still) {
+            // Pass on whichever side has room on the footpath (walkOffset clamps the dodge), nearest first;
+            // the targets are in dodge units, so they hold still while we move. No room: slow down and wait.
+            const clear = radius + 0.35;
+            // (On a junction route there is no lane footpath to measure: a sidestep of 0.4 m is all it can take.)
+            const sides = [p.dodge + lat - clear, p.dodge + lat + clear].filter((t) => (p.route ? Math.abs(t) <= 0.4 : this.dodgeFits(p, laneW, t)));
+            const t = sides.sort((a, b) => Math.abs(a - p.dodge) - Math.abs(b - p.dodge))[0];
+            if (t !== undefined) {
+              if (Math.abs(t) > Math.abs(dodgeTo)) dodgeTo = t;
+              if (p.lockLane !== laneKey) { p.locks.length = 0; p.lockLane = laneKey; }
+              if (p.locks.length < 4) p.locks.push({ ox, oz, t });
+            }
+            else slow = Math.min(slow, Math.max(0, (dd - radius - 0.3) / 0.8));
+          }
           else if (ahead > 0) {
             // Someone ahead going our way. If they are slower, walk round them instead of queueing:
             // pick a side once (away from them) and keep it until we are past.
@@ -483,6 +520,8 @@ export class Crowd {
           const oncoming = o.walking && Math.sin(o.yaw) * fx + Math.cos(o.yaw) * fz < -0.3;
           steer(o.x, o.z, PERSONAL, oncoming, !o.walking || o.attention > 0, o.cur);
         }
+        // Bins, carts, junction boxes, barricades on the footpath (Andheri street clutter): step round them.
+        for (const o of footObstacles.get(obstacleKey(p.x + dx * HASH_CELL, p.z + dz * HASH_CELL)) ?? []) steer(o.x, o.z, o.r, false, true);
       }
       if (!passing) p.pass = 0;
       p.dodge += (dodgeTo - p.dodge) * Math.min(1, pdt * 3);
@@ -509,6 +548,12 @@ export class Crowd {
         const f = L > 0 ? Math.min(1, r.t / L) : 1;
         p.x = ax + (bx - ax) * f;
         p.z = az + (bz - az) * f;
+        // Round a bin on the corner: sidestep along the leg's left normal (small, so it stays on the kerb corner).
+        if (L > 0.05 && p.dodge) {
+          const side = Math.max(-0.4, Math.min(0.4, p.dodge)) / L;
+          p.x += (bz - az) * side;
+          p.z -= (bx - ax) * side;
+        }
         if (L > 0.05) {
           const yaw = Math.atan2(bx - ax, bz - az);
           p.yaw += Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw)) * Math.min(1, pdt * 8);

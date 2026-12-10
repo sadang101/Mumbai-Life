@@ -6,6 +6,10 @@ import { buildFootpaths, footpathMaterials } from './pavements.ts';
 import { buildJunction, decodeJunction, zebraMaterial } from './junctions.ts';
 import { PAVEMENT_HEIGHT, pavementWidth } from './RoadNetwork.ts';
 import { HIDDEN_BUILDINGS } from './landmarks/registry.ts';
+import { inAndheri, inChawlBelt } from './areas.ts';
+import { chawlBuilding, chawlHeight, isChawl } from './chawls.ts';
+import { KitSink, kitMaterial, kitReady } from './societyKit.ts';
+import { addFootObstacles, buildClutter } from './streetClutter.ts';
 
 /** Accumulates triangles for one merged mesh. */
 class GeoBuilder {
@@ -60,7 +64,7 @@ function concat(a: GeoBuilder, b: GeoBuilder) {
 export class ColliderSoup {
   pos: number[] = [];
   idx: number[] = [];
-  add(b: GeoBuilder, from = 0) {
+  add(b: { pos: number[]; idx: number[] }, from = 0) {
     const base = this.pos.length / 3;
     for (let i = from * 3; i < b.pos.length; i++) this.pos.push(b.pos[i]);
     for (const i of b.idx) if (i >= from) this.idx.push(i - from + base);
@@ -305,6 +309,13 @@ export interface BuildOptions {
   solidRoofs?: Set<number>;
   /** True near the suburban lines' own tracks (Railway.ts): the map's rails and platforms there make way. */
   railCorridor?: (x: number, z: number, r: number) => boolean;
+  /**
+   * The citywide road check (RoadNetwork.onCarriageway; `walk` adds the footpaths). A chunk's own road list
+   * misses roads filed under its neighbours, so compound walls near a chunk border use this too.
+   */
+  onRoad?: (x: number, z: number, margin: number, walk: boolean) => boolean;
+  /** True inside (or within `margin` of) a footprint in another loaded chunk (ChunkManager.insideBuilding). */
+  insideBuilding?: (x: number, z: number, margin: number) => boolean;
 }
 
 /** A footprint reaching onto the tracks or platforms: a corner, an edge's middle or the centre within 9 m of a line. */
@@ -340,6 +351,8 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   const group = new THREE.Group();
   group.name = `chunk ${data.cx},${data.cz}`;
   const soup = new ColliderSoup();
+  // Posts, trunks, tanks and clutter: one box each in the collider (SOLID-WORLD.md A), never drawn.
+  const solids = new GeoBuilder();
   const ox = data.cx * size, oz = data.cz * size;
   let tris = 0;
 
@@ -416,6 +429,11 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   detail.name = 'detail';
   group.add(detail);
   group.userData.detail = detail;
+  // Small things drawn only within ~80 m (ChunkManager NEAR_DIST): kit balconies, chajjas, gates; street clutter.
+  const near = new THREE.Group();
+  near.name = 'near';
+  group.add(near);
+  group.userData.near = near;
   const tmp = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
   const UP = new THREE.Vector3(0, 1, 0);
@@ -575,14 +593,29 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   const roofs = new GeoBuilder(), shops = new GeoBuilder(), parapets = new GeoBuilder(), parapetWalls = new GeoBuilder();
   const adBoards = new GeoBuilder(), adFrames = new GeoBuilder();
   const tanks: THREE.Matrix4[] = [];
+  // Andheri pilot (ANDHERI-PILOT.md): housing societies get kit balconies/chajjas/gates (near), compounds and
+  // roof cabins (detail). One kit mesh each; compound walls also go to the collider and to `compoundWalls`.
+  const andheri = kitReady() && inAndheri((data.cx + 0.5) * size, (data.cz + 0.5) * size);
+  // Chawl belt (CHAWL-AREA.md): old G+2..G+4 chawls get kit galleries, stairs and tiled roofs (chawls.ts).
+  const chawlArea = kitReady() && inChawlBelt((data.cx + 0.5) * size, (data.cz + 0.5) * size);
+  const kitBase = new KitSink(), kitHi = new KitSink(), chawlRoof = new KitSink();
+  const compoundWalls: CompoundWall[] = [];
+  // Compounds near a chunk border must also see the neighbours' roads and buildings (BuildOptions).
+  const compoundRoad = (x: number, z: number, m: number, walk = false) => anyRoad.near(x, z, m, walk) || !!opts.onRoad?.(x, z, m, walk);
+  const compoundInside = (x: number, z: number, m: number) => bIndex.inside(x, z, m) || !!opts.insideBuilding?.(x, z, m);
   for (const bd of data.buildings) {
     // A hand-built landmark stands here instead (landmarks/registry.ts).
     if (HIDDEN_BUILDINGS.has(bd.id)) continue;
     // Nothing stands on the suburban tracks or their platforms (a map station hall over the lines would swallow the trains).
     if (corridor && overRailway(bd.p, corridor)) continue;
     const r = hash01(bd.id);
+    const society = andheri && isSociety(bd);
+    const chawl = chawlArea && !society && !opts.solidRoofs?.has(bd.id) && isChawl(bd);
+    // G+4 to G+7: 5-8 storeys of the facade texture.
+    if (society) bd.h = (5 + Math.floor(hash01(bd.id * 7 + 3) * 4)) * FLOOR;
+    if (chawl) bd.h = chawlHeight(bd.id);
     const tall = bd.h > 40;
-    const style = bd.t === 'commercial' || bd.t === 'office' || (tall && r < 0.5) ? 2 : bd.h < 14 && r < 0.55 ? 1 : 0;
+    const style = chawl ? 1 : society ? 0 : bd.t === 'commercial' || bd.t === 'office' || (tall && r < 0.5) ? 2 : bd.h < 14 && r < 0.55 ? 1 : 0;
     const color = style === 2 ? GLASS_COLORS[Math.floor(r * 97) % GLASS_COLORS.length] : WALL_COLORS[Math.floor(r * 997) % WALL_COLORS.length];
     const roofColor = ROOF_COLORS[Math.floor(r * 53) % ROOF_COLORS.length];
     const wb = walls[style];
@@ -591,6 +624,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     const rings = [outer, ...(bd.hl ?? []).map((h) => (signedArea(h) < 0 ? h : reversed(h)))];
     const canShop = y0 === 0 && bd.h > 6.5 && style !== 2;
     let u = Math.floor(r * 8) * (FACADE_TILE_W / 8);
+    const u0 = u;
     // One entrance per plastered building with its ground floor at street level: on the longest wall that
     // isn't a row of shops, preferring one that faces a road.
     let doorAt = -1;
@@ -627,22 +661,37 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         } else {
           wallQuad(wb, ax, az, bx, bz, y0, bd.h, flip, u / FACADE_TILE_W, FACADE_TILE_W, FACADE_TILE_H, color);
         }
-        // Chajjas over the windows of each floor (plastered buildings, outer walls)
-        if (style !== 2 && ri === 0 && len > 2.5) {
+        if (society && ri === 0 && len > 2.5 && (i === doorAt || roadIndex.facesRoad(ax, az, bx, bz))) {
+          // A society's street sides: kit chajjas per window, balconies on the entrance wall (near tier)
+          societyWall(kitHi, balconyShell, balconies, ax, az, bx, bz, len, u, shop ? SHOP_HEIGHT : y0, bd.h, flip, color, bd.id * 131 + i, i === doorAt);
+        } else if (!chawl && style !== 2 && ri === 0 && len > 2.5) {
+          // Chajjas over the windows of each floor (plastered buildings, outer walls)
           const lo = shop ? SHOP_HEIGHT : y0;
           for (let y = Math.ceil((lo - 2.7) / FLOOR) * FLOOR + 2.7; y < bd.h - 0.5; y += FLOOR) {
             // (the door's own canopy stands in for the ground-floor one)
             if (y > lo + 1.5 && !(i === doorAt && y < FLOOR)) ledge(ledges[style], ax, az, bx, bz, flip, y, style === 1 ? 0.35 : 0.45, color);
           }
-          bayExtras(ledges[style], grilles, balconyShell, balconies, ax, az, bx, bz, len, u, lo, bd.h, flip, style, color, bd.id * 131 + i);
+          // (a society's back walls keep the plain ledges only: its balconies are kit pieces)
+          if (!society) bayExtras(ledges[style], grilles, balconyShell, balconies, ax, az, bx, bz, len, u, lo, bd.h, flip, style, color, bd.id * 131 + i);
         }
         u += len;
       }
     });
     flatPolygon(roofs, outer, rings.slice(1), bd.h, 6, roofColor);
+    if (chawl) {
+      chawlBuilding({
+        bd, ring: outer, u0, color, base: chawlRoof, hi: kitHi, shell: balconyShell, spots: balconies,
+        facesRoad: (ax, az, bx, bz) => roadIndex.facesRoad(ax, az, bx, bz),
+        clear: (x, z) => !compoundInside(x, z, 0.3),
+        ground: (x, z) => !compoundRoad(x, z, 0, true) && !compoundInside(x, z, 0.15),
+      });
+    }
+    if (society) {
+      societyCompound(kitBase, kitHi, balconyShell, compoundWalls, opts.trees ? treePts : null, outer, bd.id, bd.h, color, roadIndex, compoundRoad, compoundInside);
+    }
     const area = Math.abs(signedArea(outer));
     // Roof parapet (outside and inside faces)
-    if (bd.h > 5 && area > 40) {
+    if (bd.h > 5 && area > 40 && !chawl) {
       const n = outer.length / 2;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
@@ -655,7 +704,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     }
     // Rooftop water tanks: the classic Mumbai skyline detail.
     const bb = bbox(outer);
-    if (bd.h > 7 && area > 60 && r > 0.35) {
+    if (bd.h > 7 && area > 60 && r > 0.35 && !chawl) {
       const rt = rng(bd.id);
       const count = 1 + Math.floor(rt() * Math.min(3, area / 150));
       for (let k = 0, tries = 0; k < count && tries < 10; tries++) {
@@ -664,13 +713,14 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         if (!pointInPolygon(x, z, outer)) continue;
         const s = 0.8 + rt() * 0.5;
         tanks.push(tmp.compose(new THREE.Vector3(x, bd.h + 0.7 * s, z), quat.identity(), new THREE.Vector3(s, s, s)).clone());
+        hull(solids, x, z, 0, 1, TANK_R * s, TANK_R * s, TANK_H * s, bd.h);
         k++;
       }
     }
     // Rooftop hoardings on some mid-rise buildings
-    if (bd.h > 9 && bd.h < 45 && area > 150 && r > 0.93) {
+    if (bd.h > 9 && bd.h < 45 && area > 150 && r > 0.93 && !chawl) {
       const cx = (bb.x0 + bb.x1) / 2, cz = (bb.z0 + bb.z1) / 2;
-      if (pointInPolygon(cx, cz, outer)) hoarding(adBoards, adFrames, outer, cx, cz, bd.h, Math.floor(r * 1e6));
+      if (pointInPolygon(cx, cz, outer)) hoarding(adBoards, adFrames, solids, outer, cx, cz, bd.h, Math.floor(r * 1e6));
     }
   }
   // Draw calls: near chunks draw walls and chajjas as one mesh (in `detail`); far chunks draw the walls alone
@@ -686,6 +736,34 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     if (nm) detail.add(nm);
   }
   soup.add(balconyShell);
+  // Kit: compound walls and roof cabins to the detail distance (solid, shadowed); balconies, chajjas and gates near.
+  // Compound walls and roof cabins ride in the roof mesh (vertex-coloured too): no extra draw call.
+  const kitInto = (sink: KitSink, gb: GeoBuilder) => {
+    if (!sink.expand()) return;
+    const { pos: p, nor, col } = sink, base = gb.count;
+    for (let i = 0; i < p.length; i += 3) {
+      gb.vert(p[i], p[i + 1], p[i + 2], nor[i], nor[i + 1], nor[i + 2], (p[i] + p[i + 2]) / 4, p[i + 1] / 4);
+      gb.col.push(col[i], col[i + 1], col[i + 2]);
+    }
+    for (const i of sink.idx) gb.idx.push(base + i);
+  };
+  kitInto(kitBase, roofs);
+  // Chawl tile roofs: their own roof-material mesh, without shadows or a collider (the flat roof under them
+  // already collides). Shadowed and in the soup they cost about as much again as drawing them (CHAWL-AREA.md).
+  const chawlRoofs = new GeoBuilder();
+  kitInto(chawlRoof, chawlRoofs);
+  addMesh(chawlRoofs.build(), mats.roof);
+  // The near kit is built only while the chunk is near (ChunkManager), and dropped again after: memory.
+  if (kitHi.size) {
+    group.userData.nearKit = () => {
+      const m = new THREE.Mesh(kitHi.build()!, kitMaterial);
+      kitHi.pos = [];
+      kitHi.idx = [];
+      m.matrixAutoUpdate = false;
+      m.receiveShadow = opts.shadows;
+      return m;
+    };
+  }
   const gm = addMesh(grilles.build(), mats.grille);
   if (gm) detail.add(gm);
   addMesh(doors.build(), mats.door, 0, true);
@@ -712,6 +790,12 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   };
   instanced(TANK_GEO, mats.tank, tanks, true);
   instanced(mats.props.lamp.frame, mats.props.lamp.frameMat, lamps, true);
+  if (lamps.length) {
+    const lampGeo = mats.props.lamp.frame;
+    if (!lampGeo.boundingBox) lampGeo.computeBoundingBox();
+    const top = lampGeo.boundingBox!.max.y;
+    for (const m of lamps) post(solids, m.elements[12], m.elements[14], 0.1, top, m.elements[13]);
+  }
   instanced(mats.props.lamp.head, mats.props.lamp.headMat, lamps, false);
   const glowMesh = instanced(mats.props.glow.geo, mats.props.glow.mat, glows, false);
   if (glowMesh) glowMesh.renderOrder = 5;
@@ -731,6 +815,7 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
         new THREE.Vector3(s, s * (0.85 + r() * 0.35), s),
       );
       trunks.setMatrixAt(i, tmp);
+      post(solids, treePts[i * 2], treePts[i * 2 + 1], 0.25, 2.5);
       crowns.setMatrixAt(i, tmp);
       crowns.setColorAt(i, c.setHSL(0.22 + r() * 0.1, 0.35 + r() * 0.25, 0.42 + r() * 0.2));
     }
@@ -748,6 +833,21 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
     if (s.k === 'rail' && corridor?.(s.x, s.z, 120)) continue;
     group.add(stationSign(s.n, s.k, s.x, s.z));
   }
+
+  // Andheri street clutter and posters (streetClutter.ts, Sonnet's part): along footpaths and on compound walls.
+  if (inAndheri((data.cx + 0.5) * size, (data.cz + 0.5) * size)) buildClutter({ data, size, near, footFree, kerbBlocked, walls: compoundWalls, solid: (cx, cz, fx, fz, hw, hl, h) => hull(solids, cx, cz, fx, fz, hw, hl, h) });
+  soup.add(solids);
+  // Trunks and lamp posts on a footpath go on the crowd's obstacle map too (Crowd steers round them); the map
+  // entries leave with the chunk (near's onUnload).
+  if (!(globalThis as any).__noTreeObs) {
+  const onFootpath = (x: number, z: number) => compoundRoad(x, z, 0, true) && !compoundRoad(x, z, 0);
+  const posts: { x: number; z: number; r: number }[] = [];
+  if (opts.trees) for (let i = 0; i < treePts.length; i += 2) if (onFootpath(treePts[i], treePts[i + 1])) posts.push({ x: treePts[i], z: treePts[i + 1], r: 0.35 });
+  for (const m of lamps) if (onFootpath(m.elements[12], m.elements[14])) posts.push({ x: m.elements[12], z: m.elements[14], r: 0.2 });
+  if (posts.length) addFootObstacles(near, posts);
+  }
+  // The walk bot (dev/walkBot.ts) probes compound walls and checks cars against them.
+  group.userData.compoundWalls = compoundWalls;
 
   return {
     group,
@@ -902,6 +1002,237 @@ function bayExtras(lb: GeoBuilder, gb: GeoBuilder, shell: GeoBuilder, spots: num
   }
 }
 
+// ---------------------------------------------------------------- Andheri housing societies (ANDHERI-PILOT.md)
+
+/** A straight run of compound wall, world metres; (nx, nz) points out, away from the building. */
+export interface CompoundWall { ax: number; az: number; bx: number; bz: number; h: number; nx: number; nz: number }
+
+const NOT_SOCIETY = new Set(['commercial', 'office', 'industrial', 'retail', 'school', 'hospital', 'train_station', 'transportation', 'warehouse', 'religious', 'temple', 'mosque', 'church']);
+/** A society block: plain residential footprint of 120-1500 m², at ground level, not a tower. */
+function isSociety(bd: ChunkData['buildings'][number]) {
+  if (bd.mh || bd.hl?.length || bd.h >= 26 || NOT_SOCIETY.has(bd.t ?? '')) return false;
+  const a = Math.abs(signedArea(bd.p));
+  return a >= 120 && a <= 1500;
+}
+
+const BALCONIES = ['balcony_open', 'balcony_enclosed', 'balcony_parapet'];
+const CURTAIN_COLORS = [0xb8463c, 0xd9b45a, 0x4f7aa0, 0x7a9a5a, 0xc9c2b4, 0x8a4f7a].map((c) => new THREE.Color(c));
+const GATE_COLORS = [new THREE.Color(0.1, 0.3, 0.28), new THREE.Color(0.08, 0.1, 0.22), new THREE.Color(0.32, 0.1, 0.08), new THREE.Color(0.12, 0.12, 0.12)];
+const BOARD_COLORS = [0x1d4f91, 0x7a1f1f, 0xe8e2d0, 0x1f5a3a].map((c) => new THREE.Color(c));
+const KIT_ONE = new THREE.Vector3(1, 1, 1), KIT_UP = new THREE.Vector3(0, 1, 0);
+/** Height of the procedural compound wall (the kit's wall_2m is 1.92 m). */
+const COMPOUND_H = 1.9;
+const COMPOUND_PLASTER = new THREE.Color(0.7, 0.64, 0.55);
+
+const SCOOTER_COLORS = [0xe8e6e0, 0x1a1a1c, 0x9b1b1e, 0x1f3f7a, 0x7d8085, 0x5a1a2a].map((c) => new THREE.Color(c));
+const CAR_COLORS = [0xeeeeea, 0xa9adb2, 0x18191b, 0x6a1820, 0x24406e].map((c) => new THREE.Color(c));
+const TAIL_RED = new THREE.Color(0.55, 0.04, 0.04);
+
+/**
+ * An invisible solid box for the collider (parked vehicles, posts, tanks, clutter): centre (cx, cz), facing
+ * (fx, fz), half sizes, height `h` above its base `y0`. 10 triangles.
+ */
+function hull(shell: GeoBuilder, cx: number, cz: number, fx: number, fz: number, hw: number, hl: number, h: number, y0 = 0, top = true) {
+  const sx = fz, sz = -fx;
+  const c = (a: number, b: number, y: number) => [cx + sx * a * hw + fx * b * hl, y0 + y, cz + sz * a * hw + fz * b * hl];
+  for (const [a0, b0, a1, b1, n] of [[-1, 1, 1, 1, [fx, 0, fz]], [1, -1, -1, -1, [-fx, 0, -fz]], [1, 1, 1, -1, [sx, 0, sz]], [-1, -1, -1, 1, [-sx, 0, -sz]]] as [number, number, number, number, number[]][]) {
+    slab(shell, [c(a0, b0, 0), c(a1, b1, 0), c(a1, b1, h), c(a0, b0, h)], n);
+  }
+  if (top) slab(shell, [c(-1, -1, h), c(1, -1, h), c(1, 1, h), c(-1, 1, h)], [0, 1, 0]);
+}
+
+/**
+ * A round post (trunk, lamp post, hoarding leg) for the collider: an open three-sided prism whose faces stand
+ * `r` from the centre, from `y0` up `h`. 6 triangles; nobody stands on top of these.
+ */
+function post(shell: GeoBuilder, x: number, z: number, r: number, h: number, y0 = 0) {
+  const R = 2 * r; // circumradius of a triangle with inradius r
+  const p = [0, 1, 2].map((k) => [x + R * Math.cos(k * 2.0944), z + R * Math.sin(k * 2.0944)]);
+  for (let k = 0; k < 3; k++) {
+    const [ax, az] = p[k], [bx, bz] = p[(k + 1) % 3];
+    const mx = (ax + bx) / 2 - x, mz = (az + bz) / 2 - z, l = Math.hypot(mx, mz);
+    slab(shell, [[ax, y0, az], [bx, y0, bz], [bx, y0 + h, bz], [ax, y0 + h, az]], [mx / l, 0, mz / l]);
+  }
+}
+
+/** World transform for a kit piece at (x, y, z) whose +z faces (nx, nz). */
+function kitAt(x: number, y: number, z: number, nx: number, nz: number) {
+  return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(KIT_UP, Math.atan2(nx, nz)), KIT_ONE);
+}
+
+/**
+ * A society's street-side wall a→b: a kit chajja over every window, and on its entrance wall one
+ * balcony stack, lined up with the facade texture's 3 m bays like bayExtras. Balconies stay climbable
+ * (collision shell and `spots`, as bayExtras).
+ */
+function societyWall(hi: KitSink, shell: GeoBuilder, spots: number[], ax: number, az: number, bx: number, bz: number, len: number, u: number, lo: number, h: number, flip: boolean, color: THREE.Color, seed: number, front: boolean) {
+  const [nx, nz] = wallNormal(ax, az, bx, bz, flip);
+  const dx = (bx - ax) / len, dz = (bz - az) / len;
+  const at = (s: number, y: number, o: number) => [ax + dx * s + nx * o, y, az + dz * s + nz * o];
+  const N = (ds: number, dn: number) => [dx * ds + nx * dn, 0, dz * ds + nz * dn];
+  const rr = rng(seed);
+  const metal = GRILLE_COLORS[Math.floor(rr() * GRILLE_COLORS.length)];
+  const first = Math.max(FLOOR, Math.ceil((lo - 0.7) / FLOOR) * FLOOR);
+  const W = BALCONY_W, D = BALCONY_D;
+  let stacks = 0;
+  for (let c = Math.ceil((u - 1.5) / 3) * 3 + 1.5 - u; c < len; c += 3) {
+    const balcony = front && stacks < 1 && c >= 1.4 && c + 1.4 <= len && rr() < 0.4;
+    if (balcony) stacks++;
+    const piece = BALCONIES[Math.floor(rr() * BALCONIES.length)];
+    if (!balcony && (c < 1.15 || c + 1.15 > len)) continue;
+    const [wx, , wz] = at(c, 0, 0);
+    for (let base = first; base + 2.8 < h; base += FLOOR) {
+      if (!balcony) {
+        // Kit chajja: top at y 0, mounted just above the window head (2.6 m above the floor).
+        hi.add('chajja_2m', kitAt(wx, base + 2.7, wz, nx, nz));
+        continue;
+      }
+      const y = base + 0.12;
+      hi.add(piece, kitAt(wx, y, wz, nx, nz), { plaster: color, metal_paint: metal, plastic: CURTAIN_COLORS[Math.floor(rr() * CURTAIN_COLORS.length)] });
+      // Climbable, and solid like bayExtras' balconies: slab plus the three open sides 1 m up.
+      const [px, , pz] = at(c - W, 0, 0), [qx, , qz] = at(c + W, 0, 0);
+      ledge(shell, px, pz, qx, qz, flip, y, D, color);
+      spots.push(wx, wz, nx, nz, y);
+      for (const [s0, o0, s1, o1] of [[c - W, D, c + W, D], [c - W, 0, c - W, D], [c + W, 0, c + W, D]]) {
+        slab(shell, [at(s0, y, o0), at(s1, y, o1), at(s1, y + 1, o1), at(s0, y + 1, o0)], N(o1 === o0 ? 0 : s0 < c ? -1 : 1, o1 === o0 ? 1 : 0));
+      }
+    }
+  }
+}
+
+/**
+ * A society's compound: a plastered wall round the footprint's oriented bounding box, 2-4 m out, broken
+ * wherever it would reach a road or another building; on the side facing a road, a sliding gate between two
+ * lamp pillars, a watchman cabin inside and a name board on the wall. Plus a roof cabin and a yard tree.
+ */
+function societyCompound(base: KitSink, hi: KitSink, shell: GeoBuilder, out: CompoundWall[], trees: number[] | null, ring: number[], id: number, h: number, color: THREE.Color, roads: SegmentIndex, onRoad: (x: number, z: number, margin: number, walk?: boolean) => boolean, inside: (x: number, z: number, margin: number) => boolean) {
+  const rr = rng(id * 977 + 5);
+  const n = ring.length / 2;
+  // Orientation from the longest edge
+  let ux = 1, uz = 0, best = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ex = ring[j * 2] - ring[i * 2], ez = ring[j * 2 + 1] - ring[i * 2 + 1], l = Math.hypot(ex, ez);
+    if (l > best) { best = l; ux = ex / l; uz = ez / l; }
+  }
+  const vx = -uz, vz = ux;
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i * 2] * ux + ring[i * 2 + 1] * uz, b = ring[i * 2] * vx + ring[i * 2 + 1] * vz;
+    u0 = Math.min(u0, a); u1 = Math.max(u1, a); v0 = Math.min(v0, b); v1 = Math.max(v1, b);
+  }
+  const P = (a: number, b: number) => [a * ux + b * vx, a * uz + b * vz];
+  const [cx, cz] = P((u0 + u1) / 2, (v0 + v1) / 2);
+
+  // Roof cabin (lift/stair head) near the middle of the roof, if the roof is big enough there.
+  const inRoof = (x: number, z: number) => pointInPolygon(x, z, ring);
+  if ([[0, 0], [1.9, 1.9], [-1.9, 1.9], [1.9, -1.9], [-1.9, -1.9]].every(([a, b]) => inRoof(cx + a * ux + b * vx, cz + a * uz + b * vz))) {
+    base.add('roof_cabin', kitAt(cx, h, cz, vx, vz), { plaster: color, metal_paint: GATE_COLORS[3] });
+  }
+
+  const d = 2 + rr() * 2;
+  u0 -= d; u1 += d; v0 -= d; v1 += d;
+  const corners = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  // (plaster tone; brightened because the roof texture it is drawn with darkens it)
+  const wallColor = COMPOUND_PLASTER.clone().lerp(color, 0.35).multiplyScalar(1.35);
+  // Gate side: the edge that faces a road (longest if several), else the one whose middle is nearest a road.
+  const edges = corners.map((A, e) => {
+    const B = corners[(e + 1) % 4], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const mx = (A[0] + B[0]) / 2, mz = (A[1] + B[1]) / 2;
+    let enx = (B[1] - A[1]) / len, enz = -(B[0] - A[0]) / len;
+    if (enx * (mx - cx) + enz * (mz - cz) < 0) { enx = -enx; enz = -enz; }
+    const near = [3, 6, 10, 16].find((r) => onRoad(mx + enx * r, mz + enz * r, 0)) ?? 99;
+    return { A, B, len, nx: enx, nz: enz, score: roads.facesRoad(A[0], A[1], B[0], B[1]) ? 1000 + len : -near };
+  });
+  const gateEdge = edges.reduce((b, e) => (e.score > b.score ? e : b), edges[0]);
+  // Wall stops 1.5 m short of a carriageway and 0.3 m behind its footpath (walkers use the whole width, Crowd
+  // walkOffset), and at other buildings.
+  const free = (x: number, z: number) => !onRoad(x, z, 1.5) && !onRoad(x, z, 0.3, true) && !inside(x, z, 0.4);
+  const STEP = 0.5, GATE_HALF = 2.6;
+  const parked: number[] = [];
+
+  for (const e of edges) {
+    const tx = (e.B[0] - e.A[0]) / e.len, tz = (e.B[1] - e.A[1]) / e.len;
+    const pt = (s: number) => [e.A[0] + tx * s, e.A[1] + tz * s];
+    const steps = Math.floor(e.len / STEP);
+    const ok: boolean[] = [];
+    for (let k = 0; k <= steps; k++) { const [x, z] = pt(k * STEP); ok.push(free(x, z)); }
+    const okAt = (s: number) => ok[Math.max(0, Math.min(steps, Math.round(s / STEP)))];
+    // Gate: as near the middle as the ground allows
+    let gate = -1;
+    if (e === gateEdge && e.len > 2 * GATE_HALF + 2) {
+      for (let off = 0; off < e.len / 2 - GATE_HALF - 0.5 && gate < 0; off += 1) {
+        for (const g of [e.len / 2 + off, e.len / 2 - off]) {
+          let clear = true;
+          for (let s = g - GATE_HALF; s <= g + GATE_HALF; s += STEP) if (!okAt(s)) { clear = false; break; }
+          if (clear) { gate = g; break; }
+        }
+      }
+    }
+    // Wall runs: stretches of free samples, minus the gate opening
+    let start = -1;
+    for (let k = 0; k <= steps + 1; k++) {
+      const s = k * STEP;
+      const on = k <= steps && ok[k] && !(gate >= 0 && Math.abs(s - gate) < GATE_HALF);
+      if (on && start < 0) start = s;
+      if (!on && start >= 0) {
+        const end = Math.min(e.len, s - STEP);
+        if (end - start >= 1) {
+          const [ax, az] = pt(start), [bx, bz] = pt(end);
+          base.box(ax, az, bx, bz, 0, COMPOUND_H, 0.2, wallColor);
+          out.push({ ax, az, bx, bz, h: COMPOUND_H, nx: e.nx, nz: e.nz });
+        }
+        start = -1;
+      }
+    }
+    if (gate < 0) continue;
+    const [gx, gz] = pt(gate);
+    hi.add('gate', kitAt(gx, 0, gz, e.nx, e.nz), { metal_paint: GATE_COLORS[Math.floor(rr() * 3)] });
+    for (const s of [gate - 2.33, gate + 2.33]) { const [x, z] = pt(s); hi.add('pillar', kitAt(x, 0, z, e.nx, e.nz), { plaster: wallColor }); }
+    // Watchman cabin just inside, beside the gate; name board on the wall on the other side.
+    const side = rr() < 0.5 ? 1 : -1;
+    const [wx, wz] = pt(gate + side * 3.9);
+    if (okAt(gate + side * 3.9) && !inside(wx - e.nx * 1.6, wz - e.nz * 1.6, 1)) {
+      hi.add('watchman_cabin', kitAt(wx - e.nx * 1.6, 0, wz - e.nz * 1.6, e.nx, e.nz), { plaster: color, plastic: BOARD_COLORS[2], metal_paint: GATE_COLORS[3] });
+    }
+    if (okAt(gate - side * 4) && okAt(gate - side * 5)) {
+      const [bx, bz] = pt(gate - side * 4.5);
+      hi.add('name_board', kitAt(bx + e.nx * 0.1, 1.1, bz + e.nz * 0.1, e.nx, e.nz), { plastic: BOARD_COLORS[Math.floor(rr() * BOARD_COLORS.length)] });
+    }
+    // Parked inside along the gate wall, away from the cabin: 1-2 scooters nose to the wall, sometimes a car.
+    // Solid (collider hull in `shell`); each spot is kept off the building, the roads and the wall run.
+    const spot = (s: number, o: number) => { const [x, z] = pt(s); return [x - e.nx * o, z - e.nz * o]; };
+    const yard = (s: number, o: number) => {
+      const [x, z] = spot(s, o);
+      return s > 0.4 && s < e.len - 0.4 && okAt(s) && !inside(x, z, 0.3);
+    };
+    const scooters = 1 + Math.floor(rr() * 2);
+    let s = gate - side * 3.4;
+    for (let k = 0; k < scooters; k++, s -= side * 0.9) {
+      if (!yard(s, 0.4) || !yard(s, 2.1)) break;
+      const [x, z] = spot(s, 1.25);
+      hi.add('parked_scooter', kitAt(x, 0, z, e.nx, e.nz), { metal_paint: SCOOTER_COLORS[Math.floor(rr() * SCOOTER_COLORS.length)], plastic: TAIL_RED });
+      hull(shell, x, z, e.nx, e.nz, 0.32, 0.9, 1.1);
+      parked.push(x, z);
+    }
+    s -= side * 2.6;
+    if (rr() < 0.4 && [s - 2.1, s, s + 2.1].every((q) => yard(q, 0.5) && yard(q, 2.1))) {
+      const [x, z] = spot(s, 1.3), tx = (e.B[0] - e.A[0]) / e.len, tz = (e.B[1] - e.A[1]) / e.len;
+      hi.add('parked_car', kitAt(x, 0, z, tx * side, tz * side), { metal_paint: CAR_COLORS[Math.floor(rr() * CAR_COLORS.length)], plastic: TAIL_RED });
+      hull(shell, x, z, tx, tz, 0.8, 2.1, 1.5);
+      parked.push(x, z);
+    }
+  }
+
+  // One tree in the yard, clear of the building and the walls.
+  if (trees) {
+    for (let k = 0; k < 6; k++) {
+      const [x, z] = P(u0 + 1.5 + rr() * (u1 - u0 - 3), v0 + 1.5 + rr() * (v1 - v0 - 3));
+      const clear = parked.every((v, i) => i % 2 || Math.hypot(v - x, parked[i + 1] - z) > 3);
+      if (clear && !inside(x, z, 2.2) && free(x, z)) { trees.push(x, z); break; }
+    }
+  }
+}
+
 const DOOR_COLORS = [0x3d2a1e, 0x1f4a4f, 0x5a2324, 0x50555a, 0x2d3b2a].map((c) => new THREE.Color(c));
 
 /**
@@ -944,7 +1275,8 @@ function entrance(wb: GeoBuilder, doors: GeoBuilder, ax: number, az: number, bx:
   ledge(wb, c0x, c0z, c1x, c1z, flip, top + 0.3, 0.9, color);
 }
 
-const TANK_GEO = new THREE.CylinderGeometry(0.75, 0.75, 1.4, 10);
+const TANK_R = 0.75, TANK_H = 1.4;
+const TANK_GEO = new THREE.CylinderGeometry(TANK_R, TANK_R, TANK_H, 10);
 
 /** Ground-floor shop bays (~5 m wide) along one wall, each a random cell of the shopfront atlas. */
 function shopBays(b: GeoBuilder, ax: number, az: number, bx: number, bz: number, len: number, seed: number) {
@@ -970,7 +1302,7 @@ function shopBays(b: GeoBuilder, ax: number, az: number, bx: number, bz: number,
 }
 
 /** A billboard on two posts, aligned with the building's longest edge. */
-function hoarding(board: GeoBuilder, frame: GeoBuilder, ring: number[], cx: number, cz: number, h: number, seed: number) {
+function hoarding(board: GeoBuilder, frame: GeoBuilder, solid: GeoBuilder, ring: number[], cx: number, cz: number, h: number, seed: number) {
   let best = 0, dir = [1, 0];
   const n = ring.length / 2;
   for (let i = 0; i < n; i++) {
@@ -1005,6 +1337,7 @@ function hoarding(board: GeoBuilder, frame: GeoBuilder, ring: number[], cx: numb
     wallQuad(frame, px + s, pz - s, px + s, pz + s, h, yb + 0.2, true, 0, 4, 4);
     wallQuad(frame, px + s, pz + s, px - s, pz + s, h, yb + 0.2, true, 0, 4, 4);
     wallQuad(frame, px - s, pz + s, px - s, pz - s, h, yb + 0.2, true, 0, 4, 4);
+    post(solid, px, pz, s, yb + 0.2 - h, h);
   }
 }
 
@@ -1056,15 +1389,15 @@ class SegmentIndex {
       }
     }
   }
-  /** True when (x,z) lies on a road surface (within half its width plus margin). */
-  near(x: number, z: number, margin: number) {
+  /** True when (x,z) lies on a road surface (within half its width plus margin); with `walk`, its footpaths count too. */
+  near(x: number, z: number, margin: number, walk = false) {
     const list = this.cells.get(`${Math.floor(x / SegmentIndex.S)},${Math.floor(z / SegmentIndex.S)}`);
     if (!list) return false;
     for (const [sx, sz, tx, tz, w] of list) {
       const dx = tx - sx, dz = tz - sz;
       const l2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - sx) * dx + (z - sz) * dz) / l2));
-      if (Math.hypot(x - (sx + dx * t), z - (sz + dz * t)) < w / 2 + margin) return true;
+      if (Math.hypot(x - (sx + dx * t), z - (sz + dz * t)) < w / 2 + (walk ? pavementWidth(w) : 0) + margin) return true;
     }
     return false;
   }

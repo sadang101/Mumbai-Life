@@ -473,9 +473,31 @@ export class Transport {
     const reach = d.model.length / 2 + 0.3 + step;
     const side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar(d.model.width / 2 - 0.1);
     let blocked = false;
+    const ph = this.h.physics, me = this.h.player.collider, hw = d.model.width / 2;
+    // At most 8 rays a frame: three forward at 0.7 m, one low (0.35 m: kerb posts, bins), two angled out from the
+    // front corners, and (only while turning) two sideways at the front axle.
     for (const off of [0, 1, -1]) {
       const o = d.pos.clone().addScaledVector(side, off);
-      if (this.h.physics.castRay(o.x, d.pos.y + 0.7, o.z, dir.x, 0, dir.z, reach, this.h.player.collider) < reach) blocked = true;
+      if (ph.castRay(o.x, d.pos.y + 0.7, o.z, dir.x, 0, dir.z, reach, me) < reach) blocked = true;
+    }
+    if (ph.castRay(d.pos.x, d.pos.y + 0.35, d.pos.z, dir.x, 0, dir.z, reach, me) < reach) blocked = true;
+    const sx = dir.z, sz = -dir.x; // unit vector to the car's side (dir is unit)
+    const COS30 = 0.866, SIN30 = 0.5;
+    for (const s of [1, -1]) {
+      const cx = d.pos.x + dir.x * d.model.length / 2 + sx * s * (hw - 0.05), cz = d.pos.z + dir.z * d.model.length / 2 + sz * s * (hw - 0.05);
+      const reachC = 0.6 + step;
+      if (ph.castRay(cx, d.pos.y + 0.7, cz, dir.x * COS30 + sx * s * SIN30, 0, dir.z * COS30 + sz * s * SIN30, reachC, me) < reachC) blocked = true;
+    }
+    if (Math.abs(d.steer) > 0.04 && Math.abs(d.speed) > 0.3) {
+      // The flank swings out in a turn: a wall touching it pushes the car back out along the wall's normal.
+      const ax = d.pos.x + dir.x * d.model.length * 0.3, az = d.pos.z + dir.z * d.model.length * 0.3;
+      for (const s of [1, -1]) {
+        const hit = ph.castRayNormal(ax, d.pos.y + 0.7, az, sx * s, 0, sz * s, hw + 0.4, me);
+        if (!hit || hit.t > hw + 0.1) continue;
+        const nl = Math.hypot(hit.nx, hit.nz) || 1, push = hw + 0.12 - hit.t;
+        d.pos.x += (hit.nx / nl) * push; d.pos.z += (hit.nz / nl) * push;
+        d.speed *= 0.9;
+      }
     }
     if (!blocked) {
       for (const f of this.h.traffic.footprints()) {

@@ -53,6 +53,27 @@ Data use: a first visit downloads about 1.3 MB of code (brotli) plus the map aro
 browser caches it afterwards. The world save is about 240 KB; with the snapshot history the database is
 about 8 MB.
 
+## Go-live plan (8 Dec 2026)
+
+Only Sarang can do the steps marked **S**: they involve payment, accounts or passcodes.
+1. **S** Commit the current work (Andheri pilot, vehicles, leak fix) when he says so. The server pulls from
+   GitHub.
+2. **S** Choose the host. The recommendation is still the VPS: Hetzner CX22 with Ubuntu 24.04. When
+   creating it, add the laptop's SSH public key. Buy a domain and point an A record at the VPS's IP.
+3. **S** On GitHub, add a read-only deploy key for the VPS, so the server can clone the private repo.
+4. Planner/Opus, over SSH from this PC:
+   - install Docker and Caddy, clone the repo, run `docker build`
+   - put the domain into `deploy/Caddyfile`
+   - start the container with the run line in the Dockerfile header, then `caddy run`
+5. **S** Set both passcodes on the server himself (the `npm run passcode` one-off containers in the
+   Dockerfile header). They are never sent through chat.
+6. Smoke test from both phones: login, the map loads, Andheri, a ride, night. Then set up a daily
+   `npm run backup` plus an rclone copy to Google Drive (cron).
+
+Quick test option, no purchase: Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:2567`)
+from this PC, with a production build and real passcodes. It gives a temporary public https URL while the
+PC is on. It needs Sarang's OK, because it puts the game on the internet.
+
 ## After it is up
 
 - Set both passcodes before the first start (Dockerfile header: one-off containers on the volume), then

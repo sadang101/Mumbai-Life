@@ -140,6 +140,7 @@ async function main() {
   game.start();
   loading.done();
   (window as any).game = game;
+  if (import.meta.env.DEV) import('./dev/walkBot.ts').then((m) => m.installWalkBot(game));
 }
 
 main().catch((e) => {

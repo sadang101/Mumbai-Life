@@ -1,0 +1,808 @@
+{
+ "area": "bandra",
+ "date": "2026-12-10",
+ "spots": [
+  {
+   "i": 0,
+   "x": -634.6,
+   "z": -5316.5,
+   "road": "St. Dominic Road"
+  },
+  {
+   "i": 1,
+   "x": -1665.5,
+   "z": -5687.1,
+   "road": "Nargis Dutt Road"
+  },
+  {
+   "i": 2,
+   "x": -732.1,
+   "z": -4773.2,
+   "road": "31st Road"
+  },
+  {
+   "i": 3,
+   "x": -1440.5,
+   "z": -4967.1,
+   "road": "Pali Mala Road"
+  },
+  {
+   "i": 4,
+   "x": -419.9,
+   "z": -5193.7,
+   "road": "residential"
+  },
+  {
+   "i": 5,
+   "x": -1717,
+   "z": -4677,
+   "road": "St. Andrews Road Extension"
+  },
+  {
+   "i": 6,
+   "x": 217.5,
+   "z": -4824.4,
+   "road": "residential"
+  },
+  {
+   "i": 7,
+   "x": -1247.9,
+   "z": -4485.7,
+   "road": "residential"
+  }
+ ],
+ "summary": {
+  "camera-inside": 39,
+  "through-prop": 16,
+  "car-through-building": 1,
+  "walker-inside-building": 7,
+  "walker-through-prop": 3
+ },
+ "cameraInsidePercent": 20.49,
+ "stats": {
+  "walkLines": 64,
+  "cameraFrames": 27827,
+  "cameraInside": 5702,
+  "blockedByWall": 6,
+  "probe_tree": 8,
+  "through_tree": 8,
+  "probe_lamp": 8,
+  "through_lamp": 8,
+  "noProp_clutter": 8,
+  "noProp_wall": 8,
+  "driveSideStreet": 6,
+  "drive_hatch": 5,
+  "drive_scooter": 5,
+  "driveNoJunction": 4,
+  "blockedByBuilding": 1,
+  "spotsRejected": 1,
+  "walkerSamples": 12652
+ },
+ "issues": [
+  {
+   "kind": "camera-inside",
+   "x": -623.25,
+   "z": -5143.66,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2387.7,
+   "spot": 0,
+   "detail": "player at -634.6,-5316.5",
+   "shot": "2026-12-10-bandra-camera-inside-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -627.94,
+   "z": -5202.94,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2387.8,
+   "spot": 0,
+   "detail": "player at -634.6,-5316.2",
+   "shot": "2026-12-10-bandra-camera-inside-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -629.94,
+   "z": -5228.25,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2387.8,
+   "spot": 0,
+   "detail": "player at -634.6,-5315.9",
+   "shot": "2026-12-10-bandra-camera-inside-3.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -632.34,
+   "z": -5258.49,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2387.9,
+   "spot": 0,
+   "detail": "player at -634.6,-5315.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -626.41,
+   "z": -5327.4,
+   "y": 1.14,
+   "area": "bandra",
+   "t": 2405,
+   "spot": 0,
+   "detail": "player at -623.3,-5326.2"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -636.74,
+   "z": -5328.52,
+   "y": 1.14,
+   "area": "bandra",
+   "t": 2410.9,
+   "spot": 0,
+   "detail": "player at -634.4,-5327.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -649.11,
+   "z": -5330.21,
+   "y": 1.14,
+   "area": "bandra",
+   "t": 2426.3,
+   "spot": 0,
+   "detail": "player at -647.4,-5329.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -642.82,
+   "z": -5317.57,
+   "y": 1.12,
+   "area": "bandra",
+   "t": 2430.3,
+   "spot": 0,
+   "detail": "player at -640.5,-5316.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -641.21,
+   "z": -5314.02,
+   "y": 1.11,
+   "area": "bandra",
+   "t": 2443.9,
+   "spot": 0,
+   "detail": "player at -639.6,-5311.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -622.71,
+   "z": -5316.07,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2454.4,
+   "spot": 0,
+   "detail": "tree",
+   "shot": "2026-12-10-bandra-through-prop-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -624.13,
+   "z": -5323.29,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2456.9,
+   "spot": 0,
+   "detail": "lamp",
+   "shot": "2026-12-10-bandra-through-prop-2.jpg"
+  },
+  {
+   "kind": "car-through-building",
+   "x": -650.11,
+   "z": -5319.46,
+   "y": 0,
+   "area": "bandra",
+   "t": 2462.1,
+   "spot": 0,
+   "detail": "hatch at 13.8 m/s, corner 1,1",
+   "shot": "2026-12-10-bandra-car-through-building-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1635.14,
+   "z": -5677.36,
+   "y": 1.29,
+   "area": "bandra",
+   "t": 2488.1,
+   "spot": 1,
+   "detail": "player at -1665.5,-5687.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1666.56,
+   "z": -5691.07,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2513.3,
+   "spot": 1,
+   "detail": "player at -1665.3,-5689.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1667.3,
+   "z": -5693.2,
+   "y": 1.25,
+   "area": "bandra",
+   "t": 2518.3,
+   "spot": 1,
+   "detail": "player at -1665.8,-5687.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1671.3,
+   "z": -5694.54,
+   "y": 1.24,
+   "area": "bandra",
+   "t": 2525.7,
+   "spot": 1,
+   "detail": "player at -1665.9,-5687.4"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1660.49,
+   "z": -5698.99,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2540.6,
+   "spot": 1,
+   "detail": "tree",
+   "shot": "2026-12-10-bandra-through-prop-3.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1670.77,
+   "z": -5663.06,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2543.2,
+   "spot": 1,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -761.43,
+   "z": -4799.22,
+   "y": 1.29,
+   "area": "bandra",
+   "t": 2559.1,
+   "spot": 2,
+   "detail": "player at -732.1,-4773.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -745.6,
+   "z": -4755.16,
+   "y": 1.12,
+   "area": "bandra",
+   "t": 2568.2,
+   "spot": 2,
+   "detail": "player at -743.1,-4752.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -720.94,
+   "z": -4773.59,
+   "y": 1.26,
+   "area": "bandra",
+   "t": 2575.3,
+   "spot": 2,
+   "detail": "player at -717.8,-4771.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -734.16,
+   "z": -4798.32,
+   "y": 1.13,
+   "area": "bandra",
+   "t": 2592,
+   "spot": 2,
+   "detail": "player at -731.7,-4798.1"
+  },
+  {
+   "kind": "through-prop",
+   "x": -756.69,
+   "z": -4775.37,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2609,
+   "spot": 2,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -740.29,
+   "z": -4778.5,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2612.5,
+   "spot": 2,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1426.5,
+   "z": -4963.86,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2613.3,
+   "spot": 3,
+   "detail": "player at -1440.5,-4967.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1444.32,
+   "z": -4962.06,
+   "y": 1.23,
+   "area": "bandra",
+   "t": 2625.9,
+   "spot": 3,
+   "detail": "player at -1440.5,-4967.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1427.12,
+   "z": -4968.37,
+   "y": 1.28,
+   "area": "bandra",
+   "t": 2630.8,
+   "spot": 3,
+   "detail": "player at -1423.9,-4966.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1436.73,
+   "z": -4966.4,
+   "y": 1.23,
+   "area": "bandra",
+   "t": 2632.9,
+   "spot": 3,
+   "detail": "player at -1440.2,-4967.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1442.66,
+   "z": -4984.61,
+   "y": 1.11,
+   "area": "bandra",
+   "t": 2654.6,
+   "spot": 3,
+   "detail": "player at -1440.2,-4984.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1456.83,
+   "z": -4981.99,
+   "y": 1.11,
+   "area": "bandra",
+   "t": 2668,
+   "spot": 3,
+   "detail": "player at -1455.1,-4981.5"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1472.62,
+   "z": -4970.41,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2681.7,
+   "spot": 3,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1463.09,
+   "z": -4971.33,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2685,
+   "spot": 3,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -433.03,
+   "z": -5193.48,
+   "y": 1.28,
+   "area": "bandra",
+   "t": 2703.4,
+   "spot": 4,
+   "detail": "player at -419.9,-5192.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -422.38,
+   "z": -5193.76,
+   "y": 1.28,
+   "area": "bandra",
+   "t": 2703.9,
+   "spot": 4,
+   "detail": "player at -419.9,-5190.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -420.74,
+   "z": -5220.34,
+   "y": 1.11,
+   "area": "bandra",
+   "t": 2743.6,
+   "spot": 4,
+   "detail": "player at -419.6,-5218.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -424.96,
+   "z": -5200.69,
+   "y": 1.1,
+   "area": "bandra",
+   "t": 2745.2,
+   "spot": 4,
+   "detail": "player at -424.6,-5198.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -422.04,
+   "z": -5193.71,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2755.2,
+   "spot": 4,
+   "detail": "player at -420.9,-5190.4"
+  },
+  {
+   "kind": "through-prop",
+   "x": -411.62,
+   "z": -5203.05,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2762.8,
+   "spot": 4,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -419.94,
+   "z": -5184.42,
+   "y": 0.16,
+   "area": "bandra",
+   "t": 2765.5,
+   "spot": 4,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1672.72,
+   "z": -4698.51,
+   "y": 1.29,
+   "area": "bandra",
+   "t": 2788,
+   "spot": 5,
+   "detail": "player at -1717.0,-4677.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1706.2,
+   "z": -4667.47,
+   "y": 1.13,
+   "area": "bandra",
+   "t": 2796.1,
+   "spot": 5,
+   "detail": "player at -1707.5,-4664.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1729.14,
+   "z": -4698.46,
+   "y": 1.13,
+   "area": "bandra",
+   "t": 2823.7,
+   "spot": 5,
+   "detail": "player at -1731.2,-4696.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1729.98,
+   "z": -4663.13,
+   "y": 1.12,
+   "area": "bandra",
+   "t": 2842.8,
+   "spot": 5,
+   "detail": "player at -1732.1,-4660.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1708.24,
+   "z": -4678.02,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2846.9,
+   "spot": 5,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1713.02,
+   "z": -4666.18,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2849.6,
+   "spot": 5,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 214.93,
+   "z": -4813.81,
+   "y": 1.15,
+   "area": "bandra",
+   "t": 2872.1,
+   "spot": 6,
+   "detail": "player at 217.8,-4813.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 235.6,
+   "z": -4834.05,
+   "y": 1.13,
+   "area": "bandra",
+   "t": 2895.3,
+   "spot": 6,
+   "detail": "player at 239.1,-4834.6"
+  },
+  {
+   "kind": "through-prop",
+   "x": 214.93,
+   "z": -4817.15,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2918,
+   "spot": 6,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 220.56,
+   "z": -4815.35,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2921,
+   "spot": 6,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1202.47,
+   "z": -4496.62,
+   "y": 1.27,
+   "area": "bandra",
+   "t": 2921.7,
+   "spot": 7,
+   "detail": "player at -1247.9,-4485.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1234.36,
+   "z": -4489.11,
+   "y": 1.28,
+   "area": "bandra",
+   "t": 2921.9,
+   "spot": 7,
+   "detail": "player at -1247.9,-4484.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1231.49,
+   "z": -4494.43,
+   "y": 1.13,
+   "area": "bandra",
+   "t": 2943.2,
+   "spot": 7,
+   "detail": "player at -1228.0,-4494.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1256.61,
+   "z": -4492.11,
+   "y": 1.25,
+   "area": "bandra",
+   "t": 2952.1,
+   "spot": 7,
+   "detail": "player at -1254.6,-4492.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1258.69,
+   "z": -4486.08,
+   "y": 1.12,
+   "area": "bandra",
+   "t": 2958.2,
+   "spot": 7,
+   "detail": "player at -1257.0,-4486.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1245.07,
+   "z": -4480.27,
+   "y": 0.17,
+   "area": "bandra",
+   "t": 2977.5,
+   "spot": 7,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1246.94,
+   "z": -4497.36,
+   "y": 0.18,
+   "area": "bandra",
+   "t": 2980.1,
+   "spot": 7,
+   "detail": "lamp"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -699.61,
+   "z": -5417.18,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 2982.1,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-bandra-walker-inside-building-1.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -494.41,
+   "z": -5355.96,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 2982.1,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-bandra-walker-inside-building-2.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -621.74,
+   "z": -5397.73,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 2982.6,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-bandra-walker-inside-building-3.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -677.86,
+   "z": -5433.31,
+   "y": 0.04,
+   "area": "bandra",
+   "t": 2983.6,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-through-prop",
+   "x": -594.1,
+   "z": -5229.9,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 2986.1,
+   "spot": 7,
+   "detail": "lamp",
+   "shot": "2026-12-10-bandra-walker-through-prop-1.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -651.65,
+   "z": -5385.8,
+   "y": 0.04,
+   "area": "bandra",
+   "t": 2986.6,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -704.45,
+   "z": -5387.35,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 2996.6,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-through-prop",
+   "x": -579.82,
+   "z": -5278.54,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 3005.6,
+   "spot": 7,
+   "detail": "tree",
+   "shot": "2026-12-10-bandra-walker-through-prop-2.jpg"
+  },
+  {
+   "kind": "walker-through-prop",
+   "x": -594.35,
+   "z": -5247.39,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 3033.6,
+   "spot": 7,
+   "detail": "tree",
+   "shot": "2026-12-10-bandra-walker-through-prop-3.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": -709.77,
+   "z": -5295.53,
+   "y": 0.15,
+   "area": "bandra",
+   "t": 3039.6,
+   "spot": 7,
+   "detail": "walker footprint test, margin 0"
+  }
+ ],
+ "uncertain": [
+  {
+   "reason": "drive-skipped",
+   "x": -740.3,
+   "z": -4778.5,
+   "spot": 2,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -740.3,
+   "z": -4778.5,
+   "spot": 2,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "stuck-walker-ahead",
+   "x": -1430.3,
+   "z": -4976.5,
+   "spot": 3,
+   "detail": "a walker stands within 1.3 m ahead"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 220.6,
+   "z": -4815.3,
+   "spot": 6,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 220.6,
+   "z": -4815.3,
+   "spot": 6,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1246.9,
+   "z": -4497.4,
+   "spot": 7,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1246.9,
+   "z": -4497.4,
+   "spot": 7,
+   "detail": "road shorter than 30 m"
+  }
+ ],
+ "simSeconds": 3041
+}

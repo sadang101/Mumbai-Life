@@ -10,7 +10,7 @@
     "backup": "tsx src/tools/backup.ts",
     "backup:list": "tsx src/tools/backup.ts --list",
     "restore": "tsx src/tools/restore.ts",
-    "test": "tsx --test src/store.test.ts src/rail.test.ts"
+    "test": "tsx --test src/store.test.ts src/rail.test.ts src/chawls.test.ts"
   },
   "dependencies": {
     "@ml/shared": "*",

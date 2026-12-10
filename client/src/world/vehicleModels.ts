@@ -527,7 +527,8 @@ function scooter(): VehicleModel {
       tail: box(0.14, 0.06, 0.04, 0, 0.6, -0.86),
     },
     length: 1.8, width: 0.7, wheelRadius: 0.27,
-    seats: [new V3(0, 0.62, -0.25), new V3(0, 0.66, -0.6)],
+    // Measured in game: at y 0.62 the pelvis sat 0.29 m inside the seat and the toes 0.29 m under the floorboard.
+    seats: [new V3(0, 0.91, -0.25), new V3(0, 0.95, -0.6)],
     paint: null,
   };
 }
@@ -624,7 +625,7 @@ const SLOTS = new Set<string>(['paint', 'glass', 'trim', 'rubber', 'light', 'tai
  * Call before Traffic is built; if the file fails to load, the procedural model stays.
  */
 export async function loadVehicleModels() {
-  for (const kind of ['auto'] as const) {
+  for (const kind of ['auto', 'taxi', 'bus', 'scooter'] as const) {
     try {
       const gltf = await gltfLoader.loadAsync(`/models/vehicles/${kind}/${kind}.glb`);
       gltf.scene.updateMatrixWorld(true);
@@ -641,8 +642,11 @@ export async function loadVehicleModels() {
         lods.push(Object.fromEntries(Object.entries(bySlot).map(([s, gs]) => [s, merge(gs!)])));
       }
       if (!lods.length) throw new Error(`no ${kind}_LOD0 node`);
-      vehicleModels()[kind].parts = lods[0];
+      const model = vehicleModels()[kind];
+      model.parts = lods[0];
       vehicleLods[kind] = lods;
+      // The Blender taxi is right-hand drive (steering wheel at x -0.36, +x is left): the driver (seats[0]) sits there.
+      if (kind === 'taxi') for (const seat of model.seats.slice(0, 2)) seat.x = -seat.x;
     } catch (e) {
       console.warn(`Vehicle model ${kind}.glb not loaded, keeping the procedural one`, e);
     }

@@ -1,0 +1,661 @@
+{
+ "area": "colaba",
+ "date": "2026-12-10",
+ "spots": [
+  {
+   "i": 0,
+   "x": -1677.7,
+   "z": 9848.1,
+   "road": "HT Parekh Road"
+  },
+  {
+   "i": 1,
+   "x": -1495.1,
+   "z": 10685,
+   "road": "residential"
+  },
+  {
+   "i": 2,
+   "x": -852.1,
+   "z": 8772.9,
+   "road": "Fort Street"
+  },
+  {
+   "i": 3,
+   "x": -1416.6,
+   "z": 10483.2,
+   "road": "Cooperage Road"
+  },
+  {
+   "i": 4,
+   "x": -1477.3,
+   "z": 11175.7,
+   "road": "Lala Ningam Road"
+  },
+  {
+   "i": 5,
+   "x": -1172.6,
+   "z": 10990.7,
+   "road": "P J Ramchandani Marg"
+  },
+  {
+   "i": 6,
+   "x": -1339.2,
+   "z": 10185,
+   "road": "Madame Cama Road"
+  },
+  {
+   "i": 7,
+   "x": -141.3,
+   "z": 9257.9,
+   "road": "Canora Drive"
+  }
+ ],
+ "summary": {
+  "camera-inside": 31,
+  "through-prop": 16,
+  "car-through-prop": 4,
+  "car-through-building": 2
+ },
+ "cameraInsidePercent": 16.24,
+ "stats": {
+  "walkLines": 64,
+  "cameraFrames": 25623,
+  "cameraInside": 4162,
+  "probe_tree": 8,
+  "through_tree": 8,
+  "probe_lamp": 8,
+  "through_lamp": 8,
+  "noProp_clutter": 8,
+  "noProp_wall": 8,
+  "driveNoJunction": 6,
+  "drive_hatch": 6,
+  "drive_scooter": 6,
+  "blockedByWall": 8,
+  "driveSideStreet": 6,
+  "spotsRejected": 2,
+  "unreachable_lamp": 1,
+  "walkerSamples": 19045
+ },
+ "issues": [
+  {
+   "kind": "camera-inside",
+   "x": -1606.92,
+   "z": 9576.97,
+   "y": 1.27,
+   "area": "colaba",
+   "t": 971.1,
+   "spot": 0,
+   "detail": "player at -1677.7,9848.1",
+   "shot": "2026-12-10-colaba-camera-inside-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1647.74,
+   "z": 9739.76,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 971.3,
+   "spot": 0,
+   "detail": "player at -1677.7,9848.8",
+   "shot": "2026-12-10-colaba-camera-inside-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1666.49,
+   "z": 9815.2,
+   "y": 1.23,
+   "area": "colaba",
+   "t": 971.5,
+   "spot": 0,
+   "detail": "player at -1677.7,9850.1",
+   "shot": "2026-12-10-colaba-camera-inside-3.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1674.98,
+   "z": 9863.98,
+   "y": 1.11,
+   "area": "colaba",
+   "t": 974.2,
+   "spot": 0,
+   "detail": "player at -1677.7,9865.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1663.5,
+   "z": 9837.34,
+   "y": 1.12,
+   "area": "colaba",
+   "t": 989.3,
+   "spot": 0,
+   "detail": "player at -1665.5,9836.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1681.11,
+   "z": 9835.38,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1030.9,
+   "spot": 0,
+   "detail": "tree",
+   "shot": "2026-12-10-colaba-through-prop-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1666.06,
+   "z": 9843.41,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1033.7,
+   "spot": 0,
+   "detail": "lamp",
+   "shot": "2026-12-10-colaba-through-prop-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1501.71,
+   "z": 10660.69,
+   "y": 1.29,
+   "area": "colaba",
+   "t": 1071.1,
+   "spot": 1,
+   "detail": "player at -1495.1,10685.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1498.42,
+   "z": 10709.76,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1116.9,
+   "spot": 1,
+   "detail": "tree",
+   "shot": "2026-12-10-colaba-through-prop-3.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1495.99,
+   "z": 10702.51,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1119.8,
+   "spot": 1,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -1457.55,
+   "z": 10680.46,
+   "y": 0,
+   "area": "colaba",
+   "t": 1127.1,
+   "spot": 1,
+   "detail": "hatch through lamp at 17.4 m/s",
+   "shot": "2026-12-10-colaba-car-through-prop-1.jpg"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -1460.5,
+   "z": 10691.91,
+   "y": 0,
+   "area": "colaba",
+   "t": 1127.7,
+   "spot": 1,
+   "detail": "hatch through tree at 18.4 m/s",
+   "shot": "2026-12-10-colaba-car-through-prop-2.jpg"
+  },
+  {
+   "kind": "car-through-building",
+   "x": -1470.07,
+   "z": 10713.76,
+   "y": 0,
+   "area": "colaba",
+   "t": 1129,
+   "spot": 1,
+   "detail": "hatch at 20.0 m/s, corner 1,1",
+   "shot": "2026-12-10-colaba-car-through-building-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -873.83,
+   "z": 8838.82,
+   "y": 1.29,
+   "area": "colaba",
+   "t": 1144,
+   "spot": 2,
+   "detail": "player at -852.1,8772.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -860.43,
+   "z": 8797.09,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 1144.2,
+   "spot": 2,
+   "detail": "player at -852.1,8773.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -850.37,
+   "z": 8780.97,
+   "y": 1.24,
+   "area": "colaba",
+   "t": 1150.4,
+   "spot": 2,
+   "detail": "player at -852.1,8773.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -849,
+   "z": 8780.07,
+   "y": 1.24,
+   "area": "colaba",
+   "t": 1155.2,
+   "spot": 2,
+   "detail": "player at -851.8,8773.2"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -851.18,
+   "z": 8782.01,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 1184.2,
+   "spot": 2,
+   "detail": "player at -845.6,8777.5"
+  },
+  {
+   "kind": "through-prop",
+   "x": -841.66,
+   "z": 8779.53,
+   "y": 0.18,
+   "area": "colaba",
+   "t": 1186.5,
+   "spot": 2,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -865.79,
+   "z": 8776.38,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1189.3,
+   "spot": 2,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1440.63,
+   "z": 10485.23,
+   "y": 1.11,
+   "area": "colaba",
+   "t": 1224.9,
+   "spot": 3,
+   "detail": "player at -1440.2,10482.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1416.09,
+   "z": 10488.68,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1236.8,
+   "spot": 3,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1416.81,
+   "z": 10459.47,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1239.4,
+   "spot": 3,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -1412.89,
+   "z": 10408.71,
+   "y": 0,
+   "area": "colaba",
+   "t": 1247.3,
+   "spot": 3,
+   "detail": "hatch through tree at 18.3 m/s",
+   "shot": "2026-12-10-colaba-car-through-prop-3.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1474.54,
+   "z": 11185.31,
+   "y": 1.12,
+   "area": "colaba",
+   "t": 1275.8,
+   "spot": 4,
+   "detail": "player at -1477.3,11186.2"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1474.54,
+   "z": 11186.49,
+   "y": 1.12,
+   "area": "colaba",
+   "t": 1276,
+   "spot": 4,
+   "detail": "player at -1477.3,11187.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1469.38,
+   "z": 11181.79,
+   "y": 1.12,
+   "area": "colaba",
+   "t": 1285.1,
+   "spot": 4,
+   "detail": "player at -1472.1,11181.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1468.36,
+   "z": 11176.09,
+   "y": 1.13,
+   "area": "colaba",
+   "t": 1290.7,
+   "spot": 4,
+   "detail": "player at -1470.1,11175.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1464.62,
+   "z": 11174.28,
+   "y": 1.12,
+   "area": "colaba",
+   "t": 1291.9,
+   "spot": 4,
+   "detail": "player at -1466.8,11173.8"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1487.38,
+   "z": 11192.67,
+   "y": 0.18,
+   "area": "colaba",
+   "t": 1332.7,
+   "spot": 4,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1467,
+   "z": 11159.81,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1335.4,
+   "spot": 4,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-building",
+   "x": -1477.35,
+   "z": 11188.33,
+   "y": 0,
+   "area": "colaba",
+   "t": 1341.1,
+   "spot": 4,
+   "detail": "hatch at 12.0 m/s, corner 1,1",
+   "shot": "2026-12-10-colaba-car-through-building-2.jpg"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -1494.58,
+   "z": 11201.3,
+   "y": 0,
+   "area": "colaba",
+   "t": 1357.8,
+   "spot": 4,
+   "detail": "scooter through tree at 12.5 m/s"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1169.91,
+   "z": 10985.89,
+   "y": 1.13,
+   "area": "colaba",
+   "t": 1380,
+   "spot": 5,
+   "detail": "player at -1166.9,10987.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1170.1,
+   "z": 10984.84,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 1383.6,
+   "spot": 5,
+   "detail": "player at -1172.3,10990.3"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1166.39,
+   "z": 10990.93,
+   "y": 0.18,
+   "area": "colaba",
+   "t": 1412.3,
+   "spot": 5,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1160.4,
+   "z": 11004.43,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1415.4,
+   "spot": 5,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1331.74,
+   "z": 10213.87,
+   "y": 1.29,
+   "area": "colaba",
+   "t": 1425.5,
+   "spot": 6,
+   "detail": "player at -1339.2,10185.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1336.82,
+   "z": 10192.52,
+   "y": 1.27,
+   "area": "colaba",
+   "t": 1425.9,
+   "spot": 6,
+   "detail": "player at -1339.2,10186.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1337.03,
+   "z": 10193.93,
+   "y": 1.24,
+   "area": "colaba",
+   "t": 1437.5,
+   "spot": 6,
+   "detail": "player at -1339.2,10185.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1327.35,
+   "z": 10198.38,
+   "y": 1.13,
+   "area": "colaba",
+   "t": 1440.4,
+   "spot": 6,
+   "detail": "player at -1328.0,10196.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1341.21,
+   "z": 10190.29,
+   "y": 1.13,
+   "area": "colaba",
+   "t": 1469.9,
+   "spot": 6,
+   "detail": "player at -1343.3,10188.7"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1347.6,
+   "z": 10182.12,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1478.1,
+   "spot": 6,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1345.73,
+   "z": 10182.57,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1480.6,
+   "spot": 6,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -183.46,
+   "z": 9286.45,
+   "y": 1.29,
+   "area": "colaba",
+   "t": 1506,
+   "spot": 7,
+   "detail": "player at -141.3,9257.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -165.87,
+   "z": 9273.25,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 1506.1,
+   "spot": 7,
+   "detail": "player at -141.3,9258.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -156.05,
+   "z": 9266.12,
+   "y": 1.28,
+   "area": "colaba",
+   "t": 1506.2,
+   "spot": 7,
+   "detail": "player at -141.3,9258.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -146.69,
+   "z": 9252.91,
+   "y": 1.13,
+   "area": "colaba",
+   "t": 1544.6,
+   "spot": 7,
+   "detail": "player at -145.1,9253.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -146.76,
+   "z": 9250.51,
+   "y": 1.24,
+   "area": "colaba",
+   "t": 1549.4,
+   "spot": 7,
+   "detail": "player at -141.7,9257.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -146.62,
+   "z": 9255.86,
+   "y": 1.14,
+   "area": "colaba",
+   "t": 1550.1,
+   "spot": 7,
+   "detail": "player at -145.3,9257.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -146.45,
+   "z": 9258.73,
+   "y": 1.14,
+   "area": "colaba",
+   "t": 1564.5,
+   "spot": 7,
+   "detail": "player at -144.9,9261.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -133.71,
+   "z": 9259.57,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1575.2,
+   "spot": 7,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -144.56,
+   "z": 9286.97,
+   "y": 0.17,
+   "area": "colaba",
+   "t": 1577.8,
+   "spot": 7,
+   "detail": "lamp"
+  }
+ ],
+ "uncertain": [
+  {
+   "reason": "stuck-walker-ahead",
+   "x": -1677.7,
+   "z": 9848.1,
+   "spot": 0,
+   "detail": "a walker stands within 1.3 m ahead"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -865.8,
+   "z": 8776.4,
+   "spot": 2,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -865.8,
+   "z": 8776.4,
+   "spot": 2,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -144.6,
+   "z": 9287,
+   "spot": 7,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -144.6,
+   "z": 9287,
+   "spot": 7,
+   "detail": "road shorter than 30 m"
+  }
+ ],
+ "simSeconds": 1638
+}

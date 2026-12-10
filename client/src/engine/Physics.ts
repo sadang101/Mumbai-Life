@@ -66,6 +66,13 @@ export class Physics {
     return hit ? hit.timeOfImpact : max;
   }
 
+  /** Like castRay, but also gives the surface normal at the hit (world space), or null when nothing is hit within `max`. */
+  castRayNormal(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, exclude?: RAPIER.Collider) {
+    const ray = new RAPIER.Ray({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz });
+    const hit = this.world.castRayAndGetNormal(ray, max, true, undefined, SOLID_RAY, exclude);
+    return hit ? { t: hit.timeOfImpact, nx: hit.normal.x, nz: hit.normal.z } : null;
+  }
+
   step(dt: number) {
     this.world.timestep = dt;
     this.world.step();

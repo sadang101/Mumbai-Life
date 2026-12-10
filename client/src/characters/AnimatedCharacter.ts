@@ -427,5 +427,16 @@ export class AnimatedCharacter {
   dispose() {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
+    // Each instance has its own skeletons (SkeletonUtils.clone); their bone textures stayed on the GPU.
+    const seen = new Set<THREE.Skeleton>();
+    this.model.traverse((o) => {
+      const s = (o as THREE.SkinnedMesh).skeleton;
+      if (s && !seen.has(s)) { seen.add(s); s.dispose(); }
+    });
+    // Name tags (nameTag) that callers hung on the root carry their own canvas texture.
+    this.root.traverse((o) => {
+      const sp = o as THREE.Sprite;
+      if (sp.isSprite) { sp.material.map?.dispose(); sp.material.dispose(); }
+    });
   }
 }

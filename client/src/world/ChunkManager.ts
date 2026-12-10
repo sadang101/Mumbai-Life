@@ -5,6 +5,9 @@ import { balconyClimb, buildChunk, type BuildingIndex, type BuildOptions } from 
 import type { ChunkData, Manifest } from './mapTypes.ts';
 import type { Materials } from './materials.ts';
 
+/** How close (metres, to the chunk's square) small street clutter draws: ANDHERI-PILOT.md "about 80 m". */
+const NEAR_DIST = 80;
+
 interface LoadedChunk {
   key: string;
   group: THREE.Group;
@@ -167,6 +170,7 @@ export class ChunkManager {
     // Small props (trees, lamps, tanks, hoardings) only render on nearby chunks; whole chunks beyond the view distance not at all.
     const detailDist = this.opts.detailDistance * this.view;
     const drawDist = (this.opts.radius + 0.5) * s * this.view + s * 0.71;
+    let madeKit = 0;
     for (const [key, c] of this.loaded) {
       const [cx, cz] = key.split('_').map(Number);
       const d = Math.hypot((cx + 0.5) * s - x, (cz + 0.5) * s - z);
@@ -175,11 +179,26 @@ export class ChunkManager {
       if (det) det.visible = d < detailDist;
       // Far stand-ins (walls without chajjas) give way to their merged near version in `detail`.
       for (const o of (c.group.userData.far as THREE.Object3D[] | undefined) ?? []) o.visible = !det?.visible;
+      // Street clutter and posters: only while the chunk's square is within NEAR_DIST of the focus.
+      const near = c.group.userData.near as THREE.Group | undefined;
+      if (!near) continue;
+      const dn = Math.hypot(Math.max(0, Math.abs((cx + 0.5) * s - x) - s / 2), Math.max(0, Math.abs((cz + 0.5) * s - z) - s / 2));
+      near.visible = dn < NEAR_DIST * this.view;
+      // The near kit (builders.ts) is made on arrival, one chunk per frame, and freed well after leaving.
+      const make = c.group.userData.nearKit as (() => THREE.Mesh) | undefined;
+      const kit = near.userData.kit as THREE.Mesh | undefined;
+      if (make && near.visible && !kit && madeKit++ < 1) near.add((near.userData.kit = make()));
+      else if (kit && dn > NEAR_DIST + 120) {
+        kit.geometry.dispose();
+        near.remove(kit);
+        near.userData.kit = undefined;
+      }
     }
   }
 
   private unload(c: LoadedChunk) {
     this.root.remove(c.group);
+    (c.group.userData.near as THREE.Group | undefined)?.userData.onUnload?.();
     c.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();

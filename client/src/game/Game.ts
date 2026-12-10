@@ -55,6 +55,7 @@ import { Trains } from '../world/Trains.ts';
 import { Railway } from '../world/Railway.ts';
 import { layoutLines } from '../world/railLayout.ts';
 import { loadVehicleModels, setVehicleNight } from '../world/vehicleModels.ts';
+import { loadSocietyKit } from '../world/societyKit.ts';
 import type { RailLineData } from '@ml/shared';
 
 type Welcome = Extract<ServerMsg, { t: 'welcome' }>;
@@ -197,6 +198,7 @@ export class Game {
       RoadNetwork.load(),
       fetch('/map/landmarks.json').then((r) => r.json() as Promise<{ k: string; n?: string; x: number; z: number }[]>),
       loadVehicleModels(),
+      loadSocietyKit(),
     ]);
     this.roads = roads;
     // Restaurant price tiers follow the neighbourhood (nearest station).
@@ -245,6 +247,8 @@ export class Game {
       trees: true,
       solidRoofs: new Set([this.places.places.chawl_gate?.building].filter((b): b is number => typeof b === 'number')),
       railCorridor: (x, z, r) => this.railway.near(x, z, r),
+      onRoad: (x, z, m, walk) => this.roads.onCarriageway(x, z, -1, m, walk),
+      insideBuilding: (x, z, m) => this.chunks.insideBuilding(x, z, m),
     });
     this.scene.add(this.chunks.root);
     this.interior = new ChawlInterior(this.physics);
@@ -279,6 +283,7 @@ export class Game {
     this.player.onGotUp = () => this.hud.toast('You pick yourself up. Nothing broken, just your pride.', 3500);
     this.scene.add(this.player.character.root);
     this.rig = new CameraRig(this.camera, this.physics);
+    this.rig.inside = (x, z) => this.chunks.insideBuilding(x, z, 0);
     this.rig.yaw = save.yaw;
     try {
       this.rig.lookSpeed = Math.max(0.3, Math.min(2.5, Number(localStorage.getItem('ml.look') ?? 1) || 1));

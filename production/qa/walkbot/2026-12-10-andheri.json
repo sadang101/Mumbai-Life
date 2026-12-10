@@ -1,0 +1,982 @@
+{
+ "area": "andheri",
+ "date": "2026-12-10",
+ "spots": [
+  {
+   "i": 0,
+   "x": 560.9,
+   "z": -10587.7,
+   "road": "residential"
+  },
+  {
+   "i": 1,
+   "x": 1288.5,
+   "z": -6382.7,
+   "road": "Santa Cruz – Chembur Link Road"
+  },
+  {
+   "i": 2,
+   "x": 1950.4,
+   "z": -10100.4,
+   "road": "residential"
+  },
+  {
+   "i": 3,
+   "x": 448.4,
+   "z": -10069.1,
+   "road": "residential"
+  },
+  {
+   "i": 4,
+   "x": -170.6,
+   "z": -10201.9,
+   "road": "residential"
+  },
+  {
+   "i": 5,
+   "x": -1517.8,
+   "z": -7407.1,
+   "road": "HS Revdankar Marg"
+  },
+  {
+   "i": 6,
+   "x": -333.4,
+   "z": -6756.3,
+   "road": "residential"
+  },
+  {
+   "i": 7,
+   "x": 2405.2,
+   "z": -9824.1,
+   "road": "residential"
+  },
+  {
+   "i": 8,
+   "x": 346,
+   "z": -6293.6,
+   "road": "residential"
+  },
+  {
+   "i": 9,
+   "x": 558.4,
+   "z": -8451.9,
+   "road": "N Patkar Marg"
+  },
+  {
+   "i": 10,
+   "x": -947.8,
+   "z": -12206.5,
+   "road": "residential"
+  },
+  {
+   "i": 11,
+   "x": -1918,
+   "z": -12986.1,
+   "road": "Jankidevi Public School Road"
+  }
+ ],
+ "summary": {
+  "through-prop": 33,
+  "stuck": 3,
+  "camera-inside": 11,
+  "car-through-prop": 8,
+  "walker-inside-building": 25
+ },
+ "cameraInsidePercent": 2.55,
+ "stats": {
+  "walkLines": 96,
+  "cameraFrames": 40107,
+  "probe_tree": 12,
+  "through_tree": 12,
+  "probe_lamp": 12,
+  "through_lamp": 11,
+  "noProp_clutter": 2,
+  "noProp_wall": 12,
+  "driveNoJunction": 16,
+  "drive_hatch": 8,
+  "drive_scooter": 8,
+  "probe_clutter": 10,
+  "through_clutter": 10,
+  "blockedByWall": 7,
+  "cameraInside": 1024,
+  "solid_lamp": 1,
+  "spotsRejected": 2,
+  "walkerSamples": 25506
+ },
+ "issues": [
+  {
+   "kind": "through-prop",
+   "x": 572.04,
+   "z": -10571.29,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 44,
+   "spot": 0,
+   "detail": "tree",
+   "shot": "2026-12-10-andheri-through-prop-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 570.71,
+   "z": -10575.48,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 46.7,
+   "spot": 0,
+   "detail": "lamp",
+   "shot": "2026-12-10-andheri-through-prop-2.jpg"
+  },
+  {
+   "kind": "stuck",
+   "x": 1296.84,
+   "z": -6390.59,
+   "y": 0,
+   "area": "andheri",
+   "t": 95.5,
+   "spot": 1,
+   "detail": "no progress for 3 s, nothing hit by a 1.2 m ray, no footprint or walker ahead",
+   "shot": "2026-12-10-andheri-stuck-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1294.29,
+   "z": -6382.18,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 119.5,
+   "spot": 1,
+   "detail": "tree",
+   "shot": "2026-12-10-andheri-through-prop-3.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1290.29,
+   "z": -6397.51,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 123.3,
+   "spot": 1,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1278.65,
+   "z": -6381.7,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 125.9,
+   "spot": 1,
+   "detail": "clutter"
+  },
+  {
+   "kind": "stuck",
+   "x": 1963.32,
+   "z": -10087.06,
+   "y": 0.02,
+   "area": "andheri",
+   "t": 140.8,
+   "spot": 2,
+   "detail": "no progress for 3 s, nothing hit by a 1.2 m ray, no footprint or walker ahead",
+   "shot": "2026-12-10-andheri-stuck-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 1941.26,
+   "z": -10101.9,
+   "y": 1.14,
+   "area": "andheri",
+   "t": 171.8,
+   "spot": 2,
+   "detail": "player at 1937.7,-10100.8",
+   "shot": "2026-12-10-andheri-camera-inside-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1956.81,
+   "z": -10091.17,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 181.7,
+   "spot": 2,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1942.27,
+   "z": -10114.92,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 185.2,
+   "spot": 2,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": 1950.05,
+   "z": -10097.08,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 188.1,
+   "spot": 2,
+   "detail": "clutter"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 1932.67,
+   "z": -10123.93,
+   "y": 0,
+   "area": "andheri",
+   "t": 204,
+   "spot": 2,
+   "detail": "scooter through tree at 11.1 m/s",
+   "shot": "2026-12-10-andheri-car-through-prop-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 448.22,
+   "z": -10068.64,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 269,
+   "spot": 3,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 448.41,
+   "z": -10069.68,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 274.5,
+   "spot": 3,
+   "detail": "clutter"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 423.89,
+   "z": -10071.95,
+   "y": 0,
+   "area": "andheri",
+   "t": 279.3,
+   "spot": 3,
+   "detail": "hatch through lamp at 13.0 m/s",
+   "shot": "2026-12-10-andheri-car-through-prop-2.jpg"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 414.06,
+   "z": -10076.53,
+   "y": 0,
+   "area": "andheri",
+   "t": 280.1,
+   "spot": 3,
+   "detail": "hatch through clutter at 14.6 m/s",
+   "shot": "2026-12-10-andheri-car-through-prop-3.jpg"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 388.98,
+   "z": -10087.72,
+   "y": 0,
+   "area": "andheri",
+   "t": 286,
+   "spot": 3,
+   "detail": "hatch through clutter at 4.4 m/s"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 414.06,
+   "z": -10076.53,
+   "y": 0,
+   "area": "andheri",
+   "t": 295.7,
+   "spot": 3,
+   "detail": "scooter through clutter at 11.9 m/s"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 388.98,
+   "z": -10087.72,
+   "y": 0,
+   "area": "andheri",
+   "t": 300.8,
+   "spot": 3,
+   "detail": "scooter through clutter at 5.5 m/s"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -150.94,
+   "z": -10216.47,
+   "y": 1.12,
+   "area": "andheri",
+   "t": 339,
+   "spot": 4,
+   "detail": "player at -150.4,-10214.4",
+   "shot": "2026-12-10-andheri-camera-inside-2.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -187.1,
+   "z": -10231.25,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 369.4,
+   "spot": 4,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -170.79,
+   "z": -10202.5,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 372.1,
+   "spot": 4,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": -177.54,
+   "z": -10213.49,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 374.6,
+   "spot": 4,
+   "detail": "clutter"
+  },
+  {
+   "kind": "stuck",
+   "x": -1517.72,
+   "z": -7406.66,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 413.8,
+   "spot": 5,
+   "detail": "no progress for 3 s, nothing hit by a 1.2 m ray, no footprint or walker ahead",
+   "shot": "2026-12-10-andheri-stuck-3.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1527.98,
+   "z": -7414.23,
+   "y": 1.11,
+   "area": "andheri",
+   "t": 440.1,
+   "spot": 5,
+   "detail": "player at -1527.5,-7417.6",
+   "shot": "2026-12-10-andheri-camera-inside-3.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1514.89,
+   "z": -7420.49,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 466.7,
+   "spot": 5,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1516.75,
+   "z": -7411.76,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 469.4,
+   "spot": 5,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1517.11,
+   "z": -7412.01,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 471.9,
+   "spot": 5,
+   "detail": "clutter"
+  },
+  {
+   "kind": "through-prop",
+   "x": -327.8,
+   "z": -6740.28,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 521,
+   "spot": 6,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -329.82,
+   "z": -6753.77,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 523.5,
+   "spot": 6,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": -341.01,
+   "z": -6750.91,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 526.2,
+   "spot": 6,
+   "detail": "clutter"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 2380.52,
+   "z": -9794.43,
+   "y": 1.28,
+   "area": "andheri",
+   "t": 527.2,
+   "spot": 7,
+   "detail": "player at 2405.2,-9823.0"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 2405.24,
+   "z": -9833.04,
+   "y": 1.14,
+   "area": "andheri",
+   "t": 555,
+   "spot": 7,
+   "detail": "player at 2406.2,-9836.7"
+  },
+  {
+   "kind": "through-prop",
+   "x": 2416.93,
+   "z": -9817.24,
+   "y": 0.01,
+   "area": "andheri",
+   "t": 580.6,
+   "spot": 7,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 2408.39,
+   "z": -9824.27,
+   "y": 0.16,
+   "area": "andheri",
+   "t": 583.2,
+   "spot": 7,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": 2412.37,
+   "z": -9831.02,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 587.1,
+   "spot": 7,
+   "detail": "clutter"
+  },
+  {
+   "kind": "through-prop",
+   "x": 336.54,
+   "z": -6293.92,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 645.5,
+   "spot": 8,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 332.27,
+   "z": -6287.14,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 648.7,
+   "spot": 8,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": 337.05,
+   "z": -6294.5,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 651.4,
+   "spot": 8,
+   "detail": "clutter"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 301.72,
+   "z": -6297.1,
+   "y": 0,
+   "area": "andheri",
+   "t": 658.4,
+   "spot": 8,
+   "detail": "hatch through lamp at 17.1 m/s"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": 301.72,
+   "z": -6297.1,
+   "y": 0,
+   "area": "andheri",
+   "t": 668.4,
+   "spot": 8,
+   "detail": "scooter through lamp at 13.4 m/s"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 550.11,
+   "z": -8384.57,
+   "y": 1.29,
+   "area": "andheri",
+   "t": 670.9,
+   "spot": 9,
+   "detail": "player at 558.4,-8451.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 573.08,
+   "z": -8458.75,
+   "y": 1.12,
+   "area": "andheri",
+   "t": 692.3,
+   "spot": 9,
+   "detail": "player at 573.6,-8456.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 556.34,
+   "z": -8460.52,
+   "y": 1.12,
+   "area": "andheri",
+   "t": 705.3,
+   "spot": 9,
+   "detail": "player at 556.0,-8458.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 553.07,
+   "z": -8460.67,
+   "y": 1.1,
+   "area": "andheri",
+   "t": 710.9,
+   "spot": 9,
+   "detail": "player at 552.1,-8458.7"
+  },
+  {
+   "kind": "through-prop",
+   "x": 572.9,
+   "z": -8440.85,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 730.4,
+   "spot": 9,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": 560.2,
+   "z": -8451.17,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 732.9,
+   "spot": 9,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": 559.73,
+   "z": -8441.92,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 735.4,
+   "spot": 9,
+   "detail": "clutter"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -898.76,
+   "z": -12086.05,
+   "y": 1.29,
+   "area": "andheri",
+   "t": 763.8,
+   "spot": 10,
+   "detail": "player at -947.8,-12206.5"
+  },
+  {
+   "kind": "through-prop",
+   "x": -955.24,
+   "z": -12202.92,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 806.2,
+   "spot": 10,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -959.91,
+   "z": -12220.57,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 812.3,
+   "spot": 10,
+   "detail": "lamp"
+  },
+  {
+   "kind": "through-prop",
+   "x": -955.04,
+   "z": -12201.8,
+   "y": 0.17,
+   "area": "andheri",
+   "t": 816.1,
+   "spot": 10,
+   "detail": "clutter"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1892.6,
+   "z": -12961.09,
+   "y": 1.29,
+   "area": "andheri",
+   "t": 831.8,
+   "spot": 11,
+   "detail": "player at -1918.0,-12986.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1896.76,
+   "z": -13002.89,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 889,
+   "spot": 11,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1907.96,
+   "z": -12982.41,
+   "y": 0.18,
+   "area": "andheri",
+   "t": 891.8,
+   "spot": 11,
+   "detail": "lamp"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 612.12,
+   "z": -10678.77,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-andheri-walker-inside-building-1.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 665.38,
+   "z": -10503.03,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-andheri-walker-inside-building-2.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 620.93,
+   "z": -10566.76,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-andheri-walker-inside-building-3.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 603.14,
+   "z": -10572.97,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 592.86,
+   "z": -10583.46,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 606.12,
+   "z": -10536.04,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 748.79,
+   "z": -10586.63,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 893.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 589,
+   "z": -10576.56,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 897.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 581.5,
+   "z": -10552.59,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 897.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 667.09,
+   "z": -10503.57,
+   "y": 0.12,
+   "area": "andheri",
+   "t": 905.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 513.23,
+   "z": -10627.91,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 907.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.72,
+   "z": -10542.94,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 908.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 534.1,
+   "z": -10636.97,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 920.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 534.14,
+   "z": -10637.05,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 922.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 467.88,
+   "z": -10547.02,
+   "y": 0.15,
+   "area": "andheri",
+   "t": 924.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 534.16,
+   "z": -10637.02,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 927.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.78,
+   "z": -10543.13,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 929.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.68,
+   "z": -10542.81,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 931.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.81,
+   "z": -10543.22,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 940.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 534.19,
+   "z": -10636.75,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 940.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.81,
+   "z": -10543.21,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 941.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.79,
+   "z": -10543.16,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 942.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.74,
+   "z": -10543.02,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 944.3,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 577.66,
+   "z": -10542.75,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 945.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 534.14,
+   "z": -10636.88,
+   "y": 0.04,
+   "area": "andheri",
+   "t": 945.8,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  }
+ ],
+ "uncertain": [
+  {
+   "reason": "drive-skipped",
+   "x": 1278.6,
+   "z": -6381.7,
+   "spot": 1,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 1278.6,
+   "z": -6381.7,
+   "spot": 1,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1517.1,
+   "z": -7412,
+   "spot": 5,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1517.1,
+   "z": -7412,
+   "spot": 5,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -341,
+   "z": -6750.9,
+   "spot": 6,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -341,
+   "z": -6750.9,
+   "spot": 6,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1908,
+   "z": -12982.4,
+   "spot": 11,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": -1908,
+   "z": -12982.4,
+   "spot": 11,
+   "detail": "road shorter than 30 m"
+  }
+ ],
+ "simSeconds": 952
+}

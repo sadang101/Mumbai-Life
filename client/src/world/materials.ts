@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createProps, type PropAssets } from './props.ts';
+import { setKitNight } from './societyKit.ts';
 
 /**
  * All textures are generated procedurally on canvases so the game ships with no image assets.
@@ -437,6 +438,7 @@ export function createMaterials(): Materials {
     setNight(n) {
       for (const f of facades) f.emissiveIntensity = n * 1.6;
       props.setNight(n);
+      setKitNight(n);
     },
     tickWater(t) {
       waterNormal.offset.set(t * 0.004, t * 0.0025);

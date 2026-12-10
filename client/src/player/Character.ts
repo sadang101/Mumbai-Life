@@ -241,6 +241,12 @@ export class Character {
         m.geometry.dispose();
         (m.material as THREE.Material).dispose();
       }
+      // Name tags (nameTag) carry their own canvas texture.
+      const sp = o as THREE.Sprite;
+      if (sp.isSprite) {
+        sp.material.map?.dispose();
+        sp.material.dispose();
+      }
     });
   }
 }

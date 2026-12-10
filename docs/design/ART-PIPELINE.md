@@ -54,7 +54,7 @@ Frame targets (measured, not promised): < 300 draw calls; < 1M tris desktop,
   kind in `vehicleModels.ts` (keep its seat/hip anchors and collider size).
 - **Step 3 — Then:** cars, scooter, bus; crowd LODs; landmarks, one at a time.
 
-## Step 2 status — auto-rickshaw model (done 2026-12-08, not yet in game)
+## Step 2 status — auto-rickshaw model (done 2026-12-08; in game, see "Step 2 in game" / "Steps 3–5 in game")
 - Source: `G:\My Drive\MumbaiLife-assets\blender\auto_rickshaw.blend` (collection `Auto` = editable
   parts, `Export` = what ships). Export: `tools/models/raw/vehicles/auto/auto.glb` (337 KB, uncompressed).
 - Nodes: `auto_LOD0` / `auto_LOD1` / `auto_LOD2`, each with 7 meshes named by `vehicleModels.ts` slot
@@ -69,6 +69,64 @@ Frame targets (measured, not promised): < 300 draw calls; < 1M tris desktop,
 - To do (studio-fe or Opus): run it through `optimize.mjs`, load it with the shared loader, and
   replace the `auto` kind's `parts` with the glb meshes by slot (LOD via `THREE.LOD` for traffic).
   Then compare with the Step 0 street numbers and keep a screenshot.
+
+## Step 3 — Mumbai taxi model (done 2026-12-08; in game, see "Step 2 in game" / "Steps 3–5 in game")
+- Premier Padmini kaali-peeli: black body, yellow roof, roof carrier, chrome bumpers/grille/hubcaps,
+  round headlamps, yellow plates, old meter flag, simple interior (right-hand drive, steering at -x).
+- Source `G:\My Drive\MumbaiLife-assets\blender\taxi.blend`; export
+  `tools/models/raw/vehicles/taxi/taxi.glb` (279 KB). Nodes `taxi_LOD0/1/2`, meshes named by slot
+  (`paint, canopy, glass, trim, rubber, light, tail, accent`; LOD1/2 drop `accent` and the interior).
+- Triangles: LOD0 5,592, LOD1 1,516, LOD2 664.
+- Matches `SPECS.taxi`: L 4.1, W 1.58, wheel radius 0.30, front wheels z 1.28, rear z -1.18,
+  seats unchanged. Bounds x ±0.82, y 0–1.59, z ±2.17 (bumpers overhang).
+
+## Step 4 — BEST bus model (done 2026-12-08; in game, see "Step 2 in game" / "Steps 3–5 in game")
+- Red single-decker with a cream band and stripe, dark window band with red pillars, two doors on the left
+  (+x: front and rear, glazed leaves and steps), driver window on the right, windscreen with centre pillar
+  and wipers, lit destination board (`light` slot, so it glows at night), rear route board, roof vents,
+  bent mirror arms, dual-width rear tyres, mudflaps.
+- Source `G:\My Drive\MumbaiLife-assets\blender\bus.blend` (text `lod_export.py` builds the LODs and
+  exports; reuse it for later vehicles). Export `tools/models/raw/vehicles/bus/bus.glb` (208 KB).
+  Nodes `bus_LOD0/1/2`, slots `paint, glass, trim, rubber, light, tail, accent`.
+- Triangles: LOD0 3,312, LOD1 1,268, LOD2 533 (the procedural bus is a similar size, so traffic gets lighter
+  with LODs).
+- Matches `bus()`: L 11, W 2.5, wheel radius 0.5, front wheels z 3.4, rear z -3.2, seats unchanged.
+  Bounds x ±1.53 (mirrors), y 0–3.41, z -5.65…5.78 (bumpers and mirrors overhang).
+
+## Step 5 — scooter model (done 2026-12-08; in game, see "Step 2 in game" / "Steps 3–5 in game")
+- Activa-style: tapered rear cowl, leg shield with a dark inner panel, handlebar cover with headlamp and
+  indicators, speedo, mirrors, front fork + disc, fender and rear hugger, CVT case (left, +x), shock,
+  exhaust + muffler (right, -x), long seat, grab rail, tail lamp, rear indicators, plate.
+- Source `G:\My Drive\MumbaiLife-assets\blender\scooter.blend`; export
+  `tools/models/raw/vehicles/scooter/scooter.glb` (137 KB). Nodes `scooter_LOD0/1/2`, slots
+  `paint, glass, trim, rubber, light, tail, accent`. `paint` stays per-instance (scooter `paint: null`).
+- Triangles: LOD0 2,536, LOD1 840, LOD2 300.
+- Matches `scooter()`: length 1.8, wheel radius 0.25, wheels z 0.62 / -0.6, floorboard y 0.33–0.36,
+  seat top y ≈ 0.86, seats unchanged. Bounds x ±0.37, y 0–1.23, z -0.93…0.89.
+
+## Chawl kit (done 2026-12-08, not placed yet: waits for Sarang's verdict on the Andheri pilot)
+- Archetype for Girgaon / Lalbaug / Parel / Worli: G+2 to G+4 long blocks, a common verandah on every
+  floor, painted doors and shuttered windows, Mangalore-tile pitched roof, clutter.
+- In the same `tools/models/raw/kit/andheri_kit.glb` (now 29 nodes; source `andheri_kit.blend`, helper
+  text `chawl_helpers.py`, preview collection `ChawlPreview`), so `loadSocietyKit` needs no change.
+  Same materials and tints as the Andheri kit. 3 m bays, 3 m floors.
+- Wall pieces (origin at the wall face at floor level, +z out, x along the wall):
+  `chawl_gallery` 42 (1.6 m verandah slab, MS railing [metal_paint], wood post at x -1.5, tube light
+  [emissive]); `chawl_door` 10 (leaf = metal_paint, tint per door); `chawl_window` 28 (open shutters =
+  metal_paint, grille, small chajja); `chawl_stair` 139 (runs along +x from x 0, 16 risers up 3 m, 1 m
+  deep); `tin_shed` 90 (corrugated metal_paint, 1.8 m out); `tarp` 48 (plastic, hangs from the slab
+  above a gallery); `clothesline` 40 (garments in plastic / metal_paint / wood / concrete);
+  `dish` 74; `drain_pipe` 8 (3 m, stack per floor).
+- Roof (plaster, tint terracotta ≈ 0x8c3a1f): `roof_tile_eave` 6 (fixed 0.7 m overhang, origin at
+  wall top, wood underside + fascia), `roof_tile_slope` 24 (unit: z 0→-1, y 0→0.5; scale z and y by
+  half the depth for a 26° pitch), `roof_tile_ridge` 4 (at the ridge), `roof_gable` 2 (unit triangle,
+  same scale as the slope, tint = wall plaster).
+- Ground piece: `water_drum` 168 (plastic).
+- Parked vehicles (2026-12-10, for society compounds): `parked_scooter` 840 (scooter LOD1) and
+  `parked_car` 1,516 (taxi LOD1 as a private Padmini). Paint is metal_paint (tinted), the tail lamps are
+  plastic (tinted red), and the lamps and chrome are concrete. Made headless with a script (Blender closed).
+- Preview chawl (12 × 8 m, G+2, 4 bays): about 5.2k triangles for the whole building with clutter
+  (doors + windows 2.0k, galleries 1.3k, roof 0.9k, clutter 1.0k), all in one kit draw call.
 
 ## Roles
 - **Opus (lead):** Steps 0–1 (shared loader and tools touch shared files).
@@ -153,3 +211,50 @@ close-up `after_closeup_player.jpg`.
   0.55 + 0.04, no clipping through the new floor or canopy. `step2_ride_side.jpg`, `step2_ride_rear.jpg`.
 - Night (`/time 21:00`): nose lamps glow white, the two tail lights red. `step2_night_front.jpg`,
   `step2_night_rear.jpg`.
+
+## Steps 3–5 in game (taxi, bus, scooter, 2026-12-10)
+- Same path as the auto: the export goes through `optimize.mjs` into `client/public/models/vehicles/<kind>/`,
+  and `loadVehicleModels()` reads `auto`, `taxi`, `bus` and `scooter`. Traffic gets the LODs.
+  Sizes (optimize.mjs): taxi 279 → 167 KB, bus 202 → 103 KB, scooter 134 → 86 KB.
+- **Taxi:** right-hand drive. The steering wheel is at x −0.36 (+x is left), so `loadVehicleModels`
+  mirrors `seats[0]` and `seats[1]` for the taxi. The driver sits behind the wheel, and riding as a
+  passenger works.
+  - The first export had the front indicators in `tail` (red at night). The re-export moves them to `light`.
+  - Night now: white headlamps at the front, red only at the rear.
+  - Shots: `taxi_front34`, `taxi_rear34`, `taxi_ride_front`, `taxi_ride_left`, `taxi_fix_night_front`,
+    `taxi_fix_night_rear`.
+- **Bus:** the first export's destination board was in `light` and was the brightest thing in the street
+  at night. The re-export moves it to `tail`: a dark red plate by day and a red glow at night.
+  - Shots: `bus_front34`, `bus_rear34`, `bus_side`, `bus_fix_night_front`, `bus_fix_night_rear`.
+- **Scooter:** the rider sat 0.29 m too low with both models: the pelvis was 0.67 inside the seat (top 0.86)
+  and the toes 0.07 under the floorboard (top 0.36).
+  - Fix: `scooter()` seats y 0.62 → 0.91 (rider) and 0.66 → 0.95 (pillion).
+  - Measured after: toes 0.35–0.36, pelvis 0.95.
+  - Shots: `scooter_ride_side`, `scooter_ride_front34`.
+- Taxi and bus have no `VehicleSpec`, so the player cannot own or drive them. They were checked in traffic
+  and as a ride.
+
+## Texture leak fix (2026-12-08)
+- Before: live GPU textures (`renderer.info.memory.textures`) climbed every round of teleports, 164 → 196 → …
+- Cause: every cloned character's skeleton bone texture (a 20×20 `DataTexture`) was never disposed. The
+  256×64 name-tag sprite canvases were not disposed either.
+- Fix: `AnimatedCharacter.dispose()` and `Character.dispose()` now dispose unique skeletons and sprite
+  maps and materials.
+- After: live textures stay at 145–155 over four rounds (street, Andheri, Gateway, station). The small
+  remaining movement is avatar `CompressedTexture`s, which are cached and bounded.
+
+## Street kit (2026-12-10, CITY-PLAN.md step 2, not placed yet)
+- In `andheri_kit.glb` (now 39 nodes). Ground pieces: origin at ground centre, +z faces the road or the
+  direction of travel. Same kit materials and tints. Preview: `production/qa/evidence/street_kit_preview.png`.
+- `bus_stop` 84: BEST shelter, 4 m. Posts and roof are metal_paint, the ad panel and route board are
+  plastic, the bench is metal_dark. The open side faces +z.
+- `traffic_signal` 182: pole, three-lamp head facing +z. Lenses are plastic: tint red/amber/green per
+  lens. Only one tint per placement, so for now one plastic colour per signal.
+- `divider_3m` 48: kerb, soil, two shrubs (plastic, tint green). `divider_rail_3m` 52: kerb with an MS
+  railing (metal_paint).
+- `flyover_pier` 20: column + 9 m cap under a deck at y 6. Scale y for other deck heights.
+- `skywalk_6m` 98: deck at y 6, railings, sheet roof. `skywalk_pier` 18.
+- `bollard` 56 (metal_paint, tint yellow).
+- Made headless (script in the Planner scratchpad, helpers `kit_helpers.py` and `chawl_helpers.py`
+  in andheri_kit.blend).
+

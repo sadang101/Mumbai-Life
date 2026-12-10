@@ -18,6 +18,8 @@ export class CameraRig {
   /** Player settings (menu): how fast the view turns, and whether pushing up looks down. */
   lookSpeed = 1;
   invertY = false;
+  /** True when (x, z) is inside a building footprint (Game sets it from ChunkManager.insideBuilding). */
+  inside?: (x: number, z: number) => boolean;
 
   /** dx/dy: look delta in pixels. */
   look(dx: number, dy: number, sensitivity = 0.0025) {
@@ -69,14 +71,24 @@ export class CameraRig {
     const dir = new THREE.Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     // Over-the-shoulder offset to the right
     const right = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
-    const origin = this.focus.clone().addScaledVector(right, 0.35);
-    const hit = this.physics.castRay(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, this.distance + 0.3, exclude);
-    const dist = Math.max(0.6, Math.min(this.distance, hit - 0.3, limit ? limit(origin, dir) : Infinity));
+    // The shoulder offset must not poke through a wall beside the player.
+    const shoulder = this.physics.castRay(this.focus.x, this.focus.y, this.focus.z, right.x, 0, right.z, 0.55, exclude);
+    const origin = this.focus.clone().addScaledVector(right, Math.min(0.35, Math.max(0, shoulder - 0.2)));
+    const hit = this.physics.castRay(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, this.distance + 0.25, exclude);
+    let dist = Math.max(0.3, Math.min(this.distance, hit - 0.25, limit ? limit(origin, dir) : Infinity));
     const desired = origin.clone().addScaledVector(dir, dist);
+    // Never end up inside a building's footprint (the walls are culled there and show floating ledges): pull in until outside.
+    // (Not when the player is in one themselves, e.g. on a roof or balcony.)
+    const playerIn = !!this.inside?.(target.x, target.z);
+    const blocked = (p: THREE.Vector3) => !playerIn && !!this.inside?.(p.x, p.z);
+    for (let i = 0; i < 6 && dist > 0.3 && blocked(desired); i++) {
+      dist = Math.max(0.3, dist * 0.6);
+      desired.copy(origin).addScaledVector(dir, dist);
+    }
     // Snap in quickly when blocked, ease out when free
     if (dist < this.current.distanceTo(origin)) this.current.copy(desired);
     else this.current.lerp(desired, k);
-    if (!this.initialized) this.current.copy(desired);
+    if (!this.initialized || blocked(this.current)) this.current.copy(desired);
     this.initialized = true;
 
     this.camera.position.copy(this.current);

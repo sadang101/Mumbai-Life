@@ -173,14 +173,17 @@ export class RoadNetwork {
     return best;
   }
 
-  /** True when (x, z) is on the carriageway of a road other than `except` (within half its width plus margin). */
-  onCarriageway(x: number, z: number, except = -1, margin = 0) {
+  /**
+   * True when (x, z) is on the carriageway of a road other than `except` (within half its width plus margin);
+   * with `walk`, its footpaths count too.
+   */
+  onCarriageway(x: number, z: number, except = -1, margin = 0, walk = false) {
     const cx = Math.floor(x / RoadNetwork.CELL), cz = Math.floor(z / RoadNetwork.CELL);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
       for (const id of this.grid.get(`${cx + dx},${cz + dz}`) ?? []) {
         if (id === except) continue;
         const e = this.edges[id];
-        const r = e.w / 2 + margin;
+        const r = e.w / 2 + (walk ? pavementWidth(e.w) : 0) + margin;
         for (let i = 0; i < e.pts.length - 2; i += 2) {
           const ax = e.pts[i], az = e.pts[i + 1], vx = e.pts[i + 2] - ax, vz = e.pts[i + 3] - az;
           // Quick reject on the segment's bounding box

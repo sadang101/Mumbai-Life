@@ -1,0 +1,862 @@
+{
+ "area": "chawl",
+ "date": "2026-12-10",
+ "spots": [
+  {
+   "i": 0,
+   "x": 394.7,
+   "z": 1596.7,
+   "road": "G.D. Ambekar Marg"
+  },
+  {
+   "i": 1,
+   "x": 326.5,
+   "z": 360.9,
+   "road": "residential"
+  },
+  {
+   "i": 2,
+   "x": -2512.6,
+   "z": 4279.9,
+   "road": "residential"
+  },
+  {
+   "i": 3,
+   "x": -3068.5,
+   "z": 5802.4,
+   "road": "Tukaram Javji Marg"
+  },
+  {
+   "i": 4,
+   "x": -262.4,
+   "z": 4593.4,
+   "road": "Sant Savata Marg"
+  },
+  {
+   "i": 5,
+   "x": -2223.6,
+   "z": 5535.5,
+   "road": "Baburao More Road"
+  },
+  {
+   "i": 6,
+   "x": -729.7,
+   "z": -288.9,
+   "road": "residential"
+  },
+  {
+   "i": 7,
+   "x": -2086.8,
+   "z": 5840.6,
+   "road": "residential"
+  },
+  {
+   "i": 8,
+   "x": -1290.1,
+   "z": 2747.6,
+   "road": "Sakubai Mohite Marg"
+  },
+  {
+   "i": 9,
+   "x": -1803.1,
+   "z": 4520.3,
+   "road": "residential"
+  },
+  {
+   "i": 10,
+   "x": -406.6,
+   "z": 3707.8,
+   "road": "A G Pawar Marg"
+  },
+  {
+   "i": 11,
+   "x": -1251.5,
+   "z": 1641.8,
+   "road": "N M Joshi Marg"
+  }
+ ],
+ "summary": {
+  "through-prop": 22,
+  "camera-inside": 38,
+  "stuck": 2,
+  "car-through-prop": 2,
+  "car-through-building": 2,
+  "walker-inside-building": 4
+ },
+ "cameraInsidePercent": 14.18,
+ "stats": {
+  "walkLines": 96,
+  "cameraFrames": 36278,
+  "probe_tree": 11,
+  "solid_tree": 1,
+  "probe_lamp": 12,
+  "through_lamp": 12,
+  "noProp_clutter": 12,
+  "noProp_wall": 12,
+  "cameraInside": 5146,
+  "through_tree": 10,
+  "blockedByWall": 10,
+  "driveSideStreet": 4,
+  "drive_hatch": 10,
+  "drive_scooter": 10,
+  "driveNoJunction": 16,
+  "spotsRejected": 3,
+  "noProp_tree": 1,
+  "walkerSamples": 18953
+ },
+ "issues": [
+  {
+   "kind": "through-prop",
+   "x": 389.19,
+   "z": 1582.52,
+   "y": 0.18,
+   "area": "chawl",
+   "t": 46.9,
+   "spot": 0,
+   "detail": "lamp",
+   "shot": "2026-12-10-chawl-through-prop-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": 321.06,
+   "z": 355.46,
+   "y": 1.24,
+   "area": "chawl",
+   "t": 86.9,
+   "spot": 1,
+   "detail": "player at 326.3,360.6",
+   "shot": "2026-12-10-chawl-camera-inside-1.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 327.53,
+   "z": 371.07,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 103.8,
+   "spot": 1,
+   "detail": "tree",
+   "shot": "2026-12-10-chawl-through-prop-2.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": 313.53,
+   "z": 361.13,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 106.9,
+   "spot": 1,
+   "detail": "lamp",
+   "shot": "2026-12-10-chawl-through-prop-3.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2509.9,
+   "z": 4286.27,
+   "y": 1.13,
+   "area": "chawl",
+   "t": 114,
+   "spot": 2,
+   "detail": "player at -2506.4,4286.3",
+   "shot": "2026-12-10-chawl-camera-inside-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2522.28,
+   "z": 4286.87,
+   "y": 1.23,
+   "area": "chawl",
+   "t": 144.5,
+   "spot": 2,
+   "detail": "player at -2520.3,4287.1",
+   "shot": "2026-12-10-chawl-camera-inside-3.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -2536.1,
+   "z": 4269.8,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 154.2,
+   "spot": 2,
+   "detail": "tree"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2526.23,
+   "z": 4288.03,
+   "y": 1.15,
+   "area": "chawl",
+   "t": 154.6,
+   "spot": 2,
+   "detail": "player at -2521.0,4291.2"
+  },
+  {
+   "kind": "through-prop",
+   "x": -2520.49,
+   "z": 4286.91,
+   "y": 0.18,
+   "area": "chawl",
+   "t": 157,
+   "spot": 2,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -3060.62,
+   "z": 5789.34,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 168.3,
+   "spot": 3,
+   "detail": "player at -3068.5,5803.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -3065.89,
+   "z": 5810.5,
+   "y": 1.1,
+   "area": "chawl",
+   "t": 169.6,
+   "spot": 3,
+   "detail": "player at -3068.5,5810.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -3057.64,
+   "z": 5811.43,
+   "y": 1.12,
+   "area": "chawl",
+   "t": 175.2,
+   "spot": 3,
+   "detail": "player at -3059.5,5810.9"
+  },
+  {
+   "kind": "stuck",
+   "x": -3056.82,
+   "z": 5811.21,
+   "y": 0.06,
+   "area": "chawl",
+   "t": 178.9,
+   "spot": 3,
+   "detail": "no progress for 3 s, nothing hit by a 1.2 m ray, no footprint or walker ahead",
+   "shot": "2026-12-10-chawl-stuck-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -3059.81,
+   "z": 5796.53,
+   "y": 1.13,
+   "area": "chawl",
+   "t": 187.5,
+   "spot": 3,
+   "detail": "player at -3062.5,5795.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -3075.32,
+   "z": 5811.15,
+   "y": 1.27,
+   "area": "chawl",
+   "t": 212.7,
+   "spot": 3,
+   "detail": "player at -3078.6,5810.4"
+  },
+  {
+   "kind": "through-prop",
+   "x": -3069.79,
+   "z": 5809.92,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 219.5,
+   "spot": 3,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -3051.78,
+   "z": 5802.89,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 222.3,
+   "spot": 3,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -3018.06,
+   "z": 5797.74,
+   "y": 0,
+   "area": "chawl",
+   "t": 232.1,
+   "spot": 3,
+   "detail": "hatch through lamp at 4.3 m/s",
+   "shot": "2026-12-10-chawl-car-through-prop-1.jpg"
+  },
+  {
+   "kind": "car-through-prop",
+   "x": -3018.06,
+   "z": 5797.74,
+   "y": 0,
+   "area": "chawl",
+   "t": 248.3,
+   "spot": 3,
+   "detail": "scooter through lamp at 3.1 m/s",
+   "shot": "2026-12-10-chawl-car-through-prop-2.jpg"
+  },
+  {
+   "kind": "through-prop",
+   "x": -267,
+   "z": 4603.67,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 296.7,
+   "spot": 4,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -264.79,
+   "z": 4594.22,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 299.4,
+   "spot": 4,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2170.55,
+   "z": 5506.05,
+   "y": 1.29,
+   "area": "chawl",
+   "t": 317.8,
+   "spot": 5,
+   "detail": "player at -2223.6,5535.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2200.47,
+   "z": 5521.43,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 318,
+   "spot": 5,
+   "detail": "player at -2223.6,5536.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2224.89,
+   "z": 5542.75,
+   "y": 1.14,
+   "area": "chawl",
+   "t": 333.7,
+   "spot": 5,
+   "detail": "player at -2224.4,5546.2"
+  },
+  {
+   "kind": "stuck",
+   "x": -2223.26,
+   "z": 5530.52,
+   "y": 0.02,
+   "area": "chawl",
+   "t": 367,
+   "spot": 5,
+   "detail": "no progress for 3 s, nothing hit by a 1.2 m ray, no footprint or walker ahead",
+   "shot": "2026-12-10-chawl-stuck-2.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2229.33,
+   "z": 5526.35,
+   "y": 1.08,
+   "area": "chawl",
+   "t": 371.2,
+   "spot": 5,
+   "detail": "player at -2229.9,5528.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2231.79,
+   "z": 5532.53,
+   "y": 1.11,
+   "area": "chawl",
+   "t": 377.3,
+   "spot": 5,
+   "detail": "player at -2232.5,5535.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2237.62,
+   "z": 5547.95,
+   "y": 1.13,
+   "area": "chawl",
+   "t": 385.8,
+   "spot": 5,
+   "detail": "player at -2238.1,5551.6"
+  },
+  {
+   "kind": "through-prop",
+   "x": -2222.2,
+   "z": 5530.47,
+   "y": 0.16,
+   "area": "chawl",
+   "t": 389.4,
+   "spot": 5,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-building",
+   "x": -2201.24,
+   "z": 5516.15,
+   "y": 0,
+   "area": "chawl",
+   "t": 403,
+   "spot": 5,
+   "detail": "hatch at 13.1 m/s, corner 1,-1",
+   "shot": "2026-12-10-chawl-car-through-building-1.jpg"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -754.45,
+   "z": -181.45,
+   "y": 1.29,
+   "area": "chawl",
+   "t": 426.9,
+   "spot": 6,
+   "detail": "player at -729.7,-288.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -742.4,
+   "z": -228.13,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 427,
+   "spot": 6,
+   "detail": "player at -729.7,-287.9"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -727.88,
+   "z": -281.74,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 427.6,
+   "spot": 6,
+   "detail": "player at -729.7,-284.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -727.16,
+   "z": -281.25,
+   "y": 1.24,
+   "area": "chawl",
+   "t": 431.6,
+   "spot": 6,
+   "detail": "player at -729.7,-288.4"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -727.11,
+   "z": -294.51,
+   "y": 1.23,
+   "area": "chawl",
+   "t": 455.3,
+   "spot": 6,
+   "detail": "player at -729.7,-289.3"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -727.95,
+   "z": -288.69,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 460.5,
+   "spot": 6,
+   "detail": "player at -729.8,-289.0"
+  },
+  {
+   "kind": "through-prop",
+   "x": -747.54,
+   "z": -301.42,
+   "y": 0.01,
+   "area": "chawl",
+   "t": 471.6,
+   "spot": 6,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -736.61,
+   "z": -274.76,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 474.3,
+   "spot": 6,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2045.05,
+   "z": 5640.78,
+   "y": 1.29,
+   "area": "chawl",
+   "t": 493.6,
+   "spot": 7,
+   "detail": "player at -2086.8,5840.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2099.79,
+   "z": 5840.27,
+   "y": 1.21,
+   "area": "chawl",
+   "t": 524.8,
+   "spot": 7,
+   "detail": "player at -2098.1,5839.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2096.78,
+   "z": 5847.98,
+   "y": 1.19,
+   "area": "chawl",
+   "t": 536.2,
+   "spot": 7,
+   "detail": "player at -2094.8,5848.2"
+  },
+  {
+   "kind": "through-prop",
+   "x": -2087.07,
+   "z": 5840.99,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 546.9,
+   "spot": 7,
+   "detail": "tree"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -2097.52,
+   "z": 5846.2,
+   "y": 1.14,
+   "area": "chawl",
+   "t": 547.4,
+   "spot": 7,
+   "detail": "player at -2095.6,5846.3"
+  },
+  {
+   "kind": "through-prop",
+   "x": -2091.91,
+   "z": 5848.42,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 549.8,
+   "spot": 7,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1318.76,
+   "z": 2850.85,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 581.1,
+   "spot": 8,
+   "detail": "player at -1290.1,2747.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1309.87,
+   "z": 2816.01,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 581.2,
+   "spot": 8,
+   "detail": "player at -1290.1,2747.8"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1306.07,
+   "z": 2801.16,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 581.3,
+   "spot": 8,
+   "detail": "player at -1290.1,2748.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1300.15,
+   "z": 2778.25,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 581.4,
+   "spot": 8,
+   "detail": "player at -1290.1,2748.7"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1292.69,
+   "z": 2769.43,
+   "y": 1.11,
+   "area": "chawl",
+   "t": 585.1,
+   "spot": 8,
+   "detail": "player at -1290.1,2769.6"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1276.79,
+   "z": 2733.73,
+   "y": 1.13,
+   "area": "chawl",
+   "t": 599.7,
+   "spot": 8,
+   "detail": "player at -1273.4,2732.1"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1309.7,
+   "z": 2765,
+   "y": 1.12,
+   "area": "chawl",
+   "t": 630,
+   "spot": 8,
+   "detail": "player at -1307.9,2764.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1299.23,
+   "z": 2740.58,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 632.6,
+   "spot": 8,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1280.3,
+   "z": 2746.25,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 636,
+   "spot": 8,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1790.28,
+   "z": 4481.5,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 667.4,
+   "spot": 9,
+   "detail": "player at -1803.1,4520.5"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1800.3,
+   "z": 4511.3,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 724,
+   "spot": 9,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1804.91,
+   "z": 4505.6,
+   "y": 0.16,
+   "area": "chawl",
+   "t": 726.6,
+   "spot": 9,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -405.42,
+   "z": 3723.56,
+   "y": 1.14,
+   "area": "chawl",
+   "t": 748.5,
+   "spot": 10,
+   "detail": "player at -406.7,3722.2"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -399.87,
+   "z": 3716.25,
+   "y": 1.13,
+   "area": "chawl",
+   "t": 753.8,
+   "spot": 10,
+   "detail": "player at -400.3,3714.5"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -389.99,
+   "z": 3724.93,
+   "y": 1.1,
+   "area": "chawl",
+   "t": 756.4,
+   "spot": 10,
+   "detail": "player at -390.5,3723.2"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -417.47,
+   "z": 3721.59,
+   "y": 1.27,
+   "area": "chawl",
+   "t": 784.9,
+   "spot": 10,
+   "detail": "player at -419.5,3719.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -401.18,
+   "z": 3707.86,
+   "y": 0.15,
+   "area": "chawl",
+   "t": 789.1,
+   "spot": 10,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -387.82,
+   "z": 3706.76,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 791.6,
+   "spot": 10,
+   "detail": "lamp"
+  },
+  {
+   "kind": "camera-inside",
+   "x": -1224.72,
+   "z": 1706.4,
+   "y": 1.28,
+   "area": "chawl",
+   "t": 816.2,
+   "spot": 11,
+   "detail": "player at -1251.5,1641.9"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1250.58,
+   "z": 1638.22,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 858.7,
+   "spot": 11,
+   "detail": "tree"
+  },
+  {
+   "kind": "through-prop",
+   "x": -1250.66,
+   "z": 1634.89,
+   "y": 0.17,
+   "area": "chawl",
+   "t": 861.2,
+   "spot": 11,
+   "detail": "lamp"
+  },
+  {
+   "kind": "car-through-building",
+   "x": -1228.17,
+   "z": 1556.22,
+   "y": 0,
+   "area": "chawl",
+   "t": 904.5,
+   "spot": 11,
+   "detail": "scooter at 3.9 m/s, corner 1,1",
+   "shot": "2026-12-10-chawl-car-through-building-2.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 467.82,
+   "z": 1583.25,
+   "y": 0.15,
+   "area": "chawl",
+   "t": 911.9,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-chawl-walker-inside-building-1.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 432.97,
+   "z": 1564.73,
+   "y": 0.15,
+   "area": "chawl",
+   "t": 911.9,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-chawl-walker-inside-building-2.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 452.27,
+   "z": 1602.16,
+   "y": 0.15,
+   "area": "chawl",
+   "t": 911.9,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0",
+   "shot": "2026-12-10-chawl-walker-inside-building-3.jpg"
+  },
+  {
+   "kind": "walker-inside-building",
+   "x": 488.34,
+   "z": 1569.73,
+   "y": 0.1,
+   "area": "chawl",
+   "t": 950.4,
+   "spot": 11,
+   "detail": "walker footprint test, margin 0"
+  }
+ ],
+ "uncertain": [
+  {
+   "reason": "drive-skipped",
+   "x": 389.2,
+   "z": 1582.5,
+   "spot": 0,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 389.2,
+   "z": 1582.5,
+   "spot": 0,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 313.6,
+   "z": 361.1,
+   "spot": 1,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "drive-skipped",
+   "x": 313.6,
+   "z": 361.1,
+   "spot": 1,
+   "detail": "road shorter than 30 m"
+  },
+  {
+   "reason": "stuck-walker-ahead",
+   "x": -729.9,
+   "z": -289,
+   "spot": 6,
+   "detail": "a walker stands within 1.3 m ahead"
+  }
+ ],
+ "simSeconds": 970
+}
