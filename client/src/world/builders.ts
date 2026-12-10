@@ -839,13 +839,11 @@ export function buildChunk(data: ChunkData, size: number, cell: number, mats: Ma
   soup.add(solids);
   // Trunks and lamp posts on a footpath go on the crowd's obstacle map too (Crowd steers round them); the map
   // entries leave with the chunk (near's onUnload).
-  if (!(globalThis as any).__noTreeObs) {
   const onFootpath = (x: number, z: number) => compoundRoad(x, z, 0, true) && !compoundRoad(x, z, 0);
   const posts: { x: number; z: number; r: number }[] = [];
   if (opts.trees) for (let i = 0; i < treePts.length; i += 2) if (onFootpath(treePts[i], treePts[i + 1])) posts.push({ x: treePts[i], z: treePts[i + 1], r: 0.35 });
   for (const m of lamps) if (onFootpath(m.elements[12], m.elements[14])) posts.push({ x: m.elements[12], z: m.elements[14], r: 0.2 });
   if (posts.length) addFootObstacles(near, posts);
-  }
   // The walk bot (dev/walkBot.ts) probes compound walls and checks cars against them.
   group.userData.compoundWalls = compoundWalls;
 
